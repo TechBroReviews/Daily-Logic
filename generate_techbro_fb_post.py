@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Tech Bro Reviews — Daily Facebook Illustrated Hook Post Generator
------------------------------------------------------------------
+Tech Bro Reviews — Daily Malayalam Facebook Illustrated Hook Post Generator
+---------------------------------------------------------------------------
 Publishes a high-contrast 1080x1350 (4:5) curiosity hook photo + 4-5 paragraph
-engaging English tech explainer to the Tech Bro Reviews Facebook Page.
+conversational Kerala Malayalam tech explainer to the Tech Bro Reviews Facebook Page.
 Rotates across 7 distinct tech subjects (Mon-Sun) and tracks history in
 used_techbro_fb_posts.json so topics never repeat.
 """
@@ -45,7 +45,8 @@ GEMINI_MODEL_CANDIDATES = [
 TECHBRO_THEMES = {
     0: {
         "name": "Smartphone & Hardware Secrets",
-        "badge": "HIDDEN TECH SECRET",
+        "name_ml": "സ്മാർട്ട്ഫോൺ & ഹാർഡ്‌വെയർ രഹസ്യങ്ങൾ",
+        "badge": "ഹിഡൻ ടെക് സീക്രട്ട്",
         "focus": (
             "Explain a fascinating smartphone or hardware engineering detail: camera sensor size vs megapixels, "
             "vapor chamber cooling, LTPO OLED displays, battery charging curves, UFS storage speeds, or hidden Android/iOS features."
@@ -54,7 +55,8 @@ TECHBRO_THEMES = {
     },
     1: {
         "name": "Buying Mistakes & Spec Traps",
-        "badge": "SMART BUYER ALERT",
+        "name_ml": "വാങ്ങുമ്പോൾ പറ്റുന്ന അബദ്ധങ്ങൾ",
+        "badge": "സ്മാർട്ട് ബയർ അലർട്ട്",
         "focus": (
             "Expose a common tech buying trap that wastes money: virtual RAM marketing, peak brightness vs sustained brightness, "
             "charger wattage myths, laptop U vs H series CPUs, or budget TV panel differences."
@@ -63,7 +65,8 @@ TECHBRO_THEMES = {
     },
     2: {
         "name": "AI Tools & Productivity Hacks",
-        "badge": "WORK SMARTER",
+        "name_ml": "AI ടൂളുകളും സ്മാർട്ട് ട്രിക്കുകളും",
+        "badge": "വർക്ക് സ്മാർട്ടർ",
         "focus": (
             "Share practical AI workflows, free productivity tools, or hidden Windows/Mac/Chrome/Android shortcuts "
             "that save real time in daily work or study."
@@ -72,7 +75,8 @@ TECHBRO_THEMES = {
     },
     3: {
         "name": "Smart Home & Appliance Tech",
-        "badge": "SMART HOME LOGIC",
+        "name_ml": "സ്മാർട്ട് ഹോം & അപ്ലയൻസ് ടെക്",
+        "badge": "സ്മാർട്ട് ഹോം ലോജിക്",
         "focus": (
             "Break down smart home & appliance tech: Mesh Wi-Fi vs range extenders, OLED vs Mini-LED vs QLED TVs, "
             "LiDAR robotic vacuums, inverter AC efficiency, or smart energy-monitoring plugs."
@@ -81,7 +85,8 @@ TECHBRO_THEMES = {
     },
     4: {
         "name": "Audio, Wearables & Gaming Gear",
-        "badge": "GEAR BREAKDOWN",
+        "name_ml": "ഓഡിയോ, സ്മാർട്ട്‌വാച്ച് & ഗെയിമിങ്",
+        "badge": "ഗിയർ ബ്രേക്ക്ഡൗൺ",
         "focus": (
             "Explain audio, wearable, or gaming tech: Active Noise Cancellation (ANC) physics, LDAC vs AAC Bluetooth codecs, "
             "smartwatch optical heart-rate accuracy, mechanical keyboard switches, or 120Hz+ monitor response times."
@@ -90,7 +95,8 @@ TECHBRO_THEMES = {
     },
     5: {
         "name": "Cybersecurity, Privacy & Scam Alerts",
-        "badge": "SECURITY ALERT",
+        "name_ml": "സൈബർ സുരക്ഷ & തട്ടിപ്പ് മുന്നറിയിപ്പ്",
+        "badge": "സെക്യൂരിറ്റി അലർട്ട്",
         "focus": (
             "Explain how modern tech scams work and how to stay safe: AI voice cloning scams, OTP/UPI phishing, "
             "juice-jacking on public USB ports, risky free VPNs, or 2-minute router and phone privacy locks."
@@ -99,7 +105,8 @@ TECHBRO_THEMES = {
     },
     6: {
         "name": "Tech Myth Buster & Future Tech",
-        "badge": "MYTH VS REALITY",
+        "name_ml": "ടെക് മിത്തുകളും ഭാവി ടെക്നോളജിയും",
+        "badge": "മിഥ്യയോ സത്യമോ?",
         "focus": (
             "Bust a viral tech myth (putting wet phones in rice, force-closing background apps, incognito mode privacy, "
             "overnight charging damage) OR explain an exciting emerging tech like solid-state batteries or satellite calling."
@@ -114,9 +121,9 @@ TECHBRO_THEMES = {
 # ---------------------------------------------------------------------------
 class TechBroPostPlan(BaseModel):
     topic_key: str = Field(description="Concise unique English topic identifier (snake_case, for deduplication).")
-    photo_badge: str = Field(description="Short 2-to-4 word uppercase English badge (e.g. 'SMART BUYER ALERT').")
+    photo_badge: str = Field(description="Short 2-to-4 word Malayalam top pill badge (e.g. 'സ്മാർട്ട് ബയർ അലർട്ട്').")
     photo_hook: str = Field(
-        description="Punchy 5-to-9 word curiosity-sparking English hook question/statement for the cover image (ending with '?' or '!')."
+        description="Punchy 4-to-7 word curiosity-sparking Malayalam hook question/statement for the cover image (ending with '?' or '!')."
     )
     image_search_queries: List[str] = Field(
         description="3 concrete, high-contrast 2-to-4 word English photo search queries (no abbreviations)."
@@ -126,13 +133,13 @@ class TechBroPostPlan(BaseModel):
     )
     paragraphs: List[str] = Field(
         description=(
-            "4 to 5 engaging paragraphs in crisp, friendly, authoritative English: "
-            "P1=Scroll-stopping hook, P2-P3=Clear technical breakdown with real-world example, "
-            "P4=Actionable pro tip or buying takeaway, P5=Comment-sparking question + follow Tech Bro Reviews CTA."
+            "4 to 5 engaging paragraphs in warm, conversational Kerala Malayalam (natural English tech terms allowed): "
+            "P1=Scroll-stopping Malayalam hook, P2-P3=Clear technical breakdown with real-world Kerala/Indian example, "
+            "P4=Actionable pro tip or smart buying takeaway, P5=Friendly Malayalam question asking readers to comment + follow Tech Bro Reviews."
         )
     )
     hashtags: List[str] = Field(
-        description="6 to 8 relevant tech hashtags (each starting with #), including #TechBroReviews."
+        description="6 to 8 relevant Malayalam & English tech hashtags (each starting with #), including #TechBroReviews #MalayalamTech #KeralaTech."
     )
 
 
@@ -172,7 +179,7 @@ def fetch_rss_hint(rss_url: str, avoid: List[str]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Step 1: Generate 4-5 Paragraph Tech Post Plan
+# Step 1: Generate 4-5 Paragraph Malayalam Tech Post Plan
 # ---------------------------------------------------------------------------
 def generate_post_plan(theme: dict, avoid_list: List[str]) -> TechBroPostPlan:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -185,20 +192,22 @@ def generate_post_plan(theme: dict, avoid_list: List[str]) -> TechBroPostPlan:
     avoid_str = ", ".join(avoid_list[-40:]) if avoid_list else "None"
 
     prompt = f"""
-You are the editor of "Tech Bro Reviews" on Facebook — a sharp, trustworthy tech & gadget page known for high-reach visual posts that bust spec hype and explain real-world tech clearly.
+You are the editor of "Tech Bro Reviews" on Facebook — a sharp, trustworthy Kerala Malayalam tech & gadget page known for high-reach visual posts that bust spec hype and explain real-world tech clearly.
 
-Today ({today_ist}) Theme: {theme['name']}
+Today ({today_ist}) Theme: {theme['name']} ({theme['name_ml']})
 Theme Focus: {theme['focus']}
 Optional Fresh Inspiration: {rss_hint or 'Pick a highly relevant, evergreen or trending tech topic fitting today’s theme.'}
 STRICTLY AVOID REPEATING THESE TOPICS: {avoid_str}
 
 WRITING RULES:
-1. Write 4 to 5 crisp, conversational English paragraphs (easy to scan on mobile, zero fluff, zero made-up specs/numbers).
-2. Paragraph 1: Open with a bold hook or surprising truth that makes scrollers tap "See more".
-3. Paragraphs 2–3: Explain the real engineering/logic behind it using clear, everyday examples.
-4. Paragraph 4: Give one actionable takeaway or smart buyer rule.
-5. Paragraph 5: Ask an engaging question inviting readers to debate or share their setup in the comments, and invite them to follow Tech Bro Reviews.
-6. Keep 'photo_hook' short (5–9 words) so it looks huge and punchy on the 1080x1350 cover image.
+1. Write ALL 4 to 5 paragraphs in warm, conversational Kerala Malayalam (like a tech-savvy friend explaining clearly — NOT stiff textbook prose). Keep standard English tech terms (like OLED, ANC, 5G, AI, Wi-Fi, USB-C) naturally where Malayalam readers expect them.
+2. Zero fluff, zero made-up specs or fake statistics.
+3. Paragraph 1: Open with a bold Malayalam hook or surprising truth that makes scrollers tap "See more".
+4. Paragraphs 2–3: Explain the real engineering/logic behind it using clear, everyday examples.
+5. Paragraph 4: Give one actionable takeaway or smart buyer rule.
+6. Paragraph 5: Ask an engaging Malayalam question inviting readers to share their experience in the comments, and invite them to follow Tech Bro Reviews (ടെക് ബ്രോ റിവ്യൂസ്).
+7. Keep 'photo_hook' in Malayalam (4–7 words ending with '?' or '!') so it looks huge and punchy on the 1080x1350 cover image.
+8. Keep 'photo_badge' in Malayalam (2–4 words).
 """
     last_err = None
     for model_name in [m for m in GEMINI_MODEL_CANDIDATES if m]:
@@ -221,24 +230,43 @@ WRITING RULES:
 
 
 # ---------------------------------------------------------------------------
-# Step 2: High-Contrast 1080x1350 (4:5) Hook Photo Renderer
+# Step 2: Mixed-Script Font Engine & High-Contrast 1080x1350 Hook Photo
 # ---------------------------------------------------------------------------
-def find_bold_font() -> str:
+def find_malayalam_font() -> str:
     for path in (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Bold.ttf",
+        "/usr/share/fonts/truetype/smc/Manjari-Bold.ttf",
+        "/usr/share/fonts/truetype/malayalam/Manjari-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Regular.ttf",
     ):
         if Path(path).exists():
             return path
     return "DejaVuSans-Bold.ttf"
 
 
-def wrap_text_px(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, max_w: int) -> List[str]:
+def find_latin_font() -> str:
+    for path in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ):
+        if Path(path).exists():
+            return path
+    return "DejaVuSans-Bold.ttf"
+
+
+def _split_script_runs(text: str) -> List[Tuple[str, bool]]:
+    return [(p, bool(re.fullmatch(r"[A-Za-z0-9]+", p))) for p in re.findall(r"[A-Za-z0-9]+|[^A-Za-z0-9]+", text)]
+
+
+def measure_mixed_width(draw: ImageDraw.ImageDraw, text: str, ml_f, lat_f) -> float:
+    return sum(draw.textlength(s, font=lat_f if is_lat else ml_f) for s, is_lat in _split_script_runs(text))
+
+
+def wrap_mixed_text_px(draw: ImageDraw.ImageDraw, text: str, ml_f, lat_f, max_w: int) -> List[str]:
     lines, cur = [], ""
     for w in text.split():
         test = f"{cur} {w}".strip()
-        if draw.textlength(test, font=font) <= max_w:
+        if measure_mixed_width(draw, test, ml_f, lat_f) <= max_w:
             cur = test
         else:
             if cur:
@@ -247,6 +275,22 @@ def wrap_text_px(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeF
     if cur:
         lines.append(cur)
     return lines or [text]
+
+
+def draw_mixed_centered_lines(
+    draw: ImageDraw.ImageDraw, cx: int, cy: int, lines: List[str], ml_f, lat_f, fill: Tuple[int, ...], line_spacing: int = 18
+) -> None:
+    line_h = ml_f.size + line_spacing
+    total_h = len(lines) * line_h - line_spacing
+    cur_y = cy - total_h // 2 + ml_f.size // 2
+    for ln in lines:
+        w = measure_mixed_width(draw, ln, ml_f, lat_f)
+        cur_x = cx - w / 2.0
+        for seg, is_lat in _split_script_runs(ln):
+            fnt = lat_f if is_lat else ml_f
+            draw.text((cur_x, cur_y), seg, font=fnt, fill=fill, anchor="lm")
+            cur_x += draw.textlength(seg, font=fnt)
+        cur_y += line_h
 
 
 def fetch_high_res_photo(plan: TechBroPostPlan, out_jpg: Path) -> bool:
@@ -374,32 +418,31 @@ def render_hook_photo(raw_jpg: Optional[Path], plan: TechBroPostPlan, theme: dic
     canvas = Image.alpha_composite(canvas, ov)
 
     d = ImageDraw.Draw(canvas)
-    font_path = find_bold_font()
+    ml_font_path = find_malayalam_font()
+    lat_font_path = find_latin_font()
 
     # Neon cyan border
     d.rectangle([8, 8, W - 9, H - 9], outline=(0, 229, 255, 255), width=14)
 
-    # Top badge
-    badge_text = (plan.photo_badge or theme["badge"]).strip().upper()
-    f_badge = ImageFont.truetype(font_path, 34)
-    bw = min(840, int(d.textlength(badge_text, font=f_badge)) + 88)
+    # Top badge (Malayalam + English mixed-script safe)
+    badge_text = (plan.photo_badge or theme["badge"]).strip()
+    f_badge_ml = ImageFont.truetype(ml_font_path, 36)
+    f_badge_lat = ImageFont.truetype(lat_font_path, 36)
+    bw = min(840, int(measure_mixed_width(d, badge_text, f_badge_ml, f_badge_lat)) + 90)
     bx0 = (W - bw) // 2
-    d.rounded_rectangle([bx0, 56, bx0 + bw, 132], radius=38, fill=(239, 68, 68, 255), outline=(255, 255, 255, 255), width=4)
-    d.text((W // 2, 94), badge_text, font=f_badge, fill=(255, 255, 255, 255), anchor="mm")
+    d.rounded_rectangle([bx0, 56, bx0 + bw, 134], radius=39, fill=(239, 68, 68, 255), outline=(255, 255, 255, 255), width=4)
+    draw_mixed_centered_lines(d, W // 2, 95, [badge_text], f_badge_ml, f_badge_lat, (255, 255, 255, 255))
 
     # Hook headline in lower third
-    f_hook = ImageFont.truetype(font_path, 62)
-    lines = wrap_text_px(d, plan.photo_hook, f_hook, 920)[:3]
-    line_h = 78
-    total_h = len(lines) * line_h - 16
-    cy = int(H * 0.76) - total_h // 2 + 31
-    for ln in lines:
-        d.text((W // 2 + 4, cy + 4), ln, font=f_hook, fill=(0, 0, 0, 235), anchor="mm")
-        d.text((W // 2, cy), ln, font=f_hook, fill=(250, 204, 21, 255), anchor="mm")
-        cy += line_h
+    f_hook_ml = ImageFont.truetype(ml_font_path, 58)
+    f_hook_lat = ImageFont.truetype(lat_font_path, 58)
+    lines = wrap_mixed_text_px(d, plan.photo_hook, f_hook_ml, f_hook_lat, 900)[:3]
+    hook_cy = int(H * 0.76)
+    draw_mixed_centered_lines(d, W // 2 + 4, hook_cy + 4, lines, f_hook_ml, f_hook_lat, (0, 0, 0, 235), line_spacing=20)
+    draw_mixed_centered_lines(d, W // 2, hook_cy, lines, f_hook_ml, f_hook_lat, (250, 204, 21, 255), line_spacing=20)
 
     # Brand pill at bottom
-    f_brand = ImageFont.truetype(font_path, 28)
+    f_brand = ImageFont.truetype(lat_font_path, 28)
     d.rounded_rectangle([310, H - 116, W - 310, H - 56], radius=30, fill=(0, 180, 216, 240))
     d.text((W // 2, H - 86), "TECH BRO REVIEWS", font=f_brand, fill=(255, 255, 255, 255), anchor="mm")
 
@@ -440,7 +483,7 @@ def publish_photo_to_facebook(photo_jpg: Path, message: str) -> str:
         resp.raise_for_status()
     data = resp.json()
     post_id = data.get("post_id") or data.get("id", "")
-    print(f"[SUCCESS] Published Tech Bro Reviews Facebook Post! ID: {post_id}")
+    print(f"[SUCCESS] Published Tech Bro Reviews Malayalam Facebook Post! ID: {post_id}")
     return post_id
 
 
@@ -456,7 +499,7 @@ def main() -> None:
     theme = TECHBRO_THEMES[wd]
 
     history = load_history()
-    print(f"[1/4] Generating 4-5 paragraph post for Tech Bro Reviews ({theme['name']})...")
+    print(f"[1/4] Generating 4-5 paragraph Malayalam post for Tech Bro Reviews ({theme['name']})...")
     plan = generate_post_plan(theme, history)
     print(f"      Topic: {plan.topic_key} | Hook: {plan.photo_hook}")
 
@@ -475,12 +518,12 @@ def main() -> None:
         print("[SKIP] Dry-run / SKIP_UPLOAD enabled — saved techbro_hook_post.jpg without posting.")
         return
 
-    print("[3/4] Publishing photo + tech story to Tech Bro Reviews Facebook Page...")
+    print("[3/4] Publishing photo + Malayalam tech story to Tech Bro Reviews Facebook Page...")
     publish_photo_to_facebook(final_jpg, full_message)
 
     print("[4/4] Saving topic history to used_techbro_fb_posts.json...")
     save_topic(plan.topic_key, history)
-    print("[DONE] Tech Bro Reviews Facebook Photo Post complete!")
+    print("[DONE] Tech Bro Reviews Malayalam Facebook Photo Post complete!")
 
 
 if __name__ == "__main__":
