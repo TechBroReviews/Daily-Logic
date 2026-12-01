@@ -1,9 +1,9 @@
-name: Tech Bro Reviews Facebook Illustrated Post (11:00 AM IST)
+name: Tech Bro Reviews Malayalam Facebook Post (5:45 PM IST)
 
 on:
   schedule:
-    # 05:25 UTC = 10:55 AM IST (off-:00 slot; posts ~11:00 AM IST)
-    - cron: "25 5 * * *"
+    # 12:12 UTC = 5:42 PM IST (off-:15 slot to avoid GitHub cron congestion; posts ~5:45 PM IST)
+    - cron: "12 12 * * *"
   workflow_dispatch:
     inputs:
       theme_day_override:
@@ -40,7 +40,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install pillow google-genai requests pydantic
 
-      - name: Generate 1080x1350 Hook Photo & Publish Tech Bro Reviews FB Post
+      - name: Generate 1080x1350 Hook Photo & Publish 5:45 PM IST Tech Bro Reviews Post
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
