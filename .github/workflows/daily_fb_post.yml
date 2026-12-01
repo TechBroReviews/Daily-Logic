@@ -1,0 +1,62 @@
+name: Daily Logic Malayalam Facebook Illustrated Post (5:30 PM IST)
+
+on:
+  workflow_dispatch:
+    inputs:
+      theme_day_override:
+        description: "Optional weekday override (0=Mon .. 6=Sun, leave blank for auto)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-fb-photo-post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Malayalam Unicode fonts and HarfBuzz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libharfbuzz0b libfribidi0 libraqm0 fonts-noto-core fonts-smc-manjari
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pillow google-genai requests pydantic
+
+      - name: Generate 1080x1350 Hook Photo & Publish 5:30 PM IST Facebook Post
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_THEME_DAY: ${{ github.event.inputs.theme_day_override || '' }}
+        run: |
+          python generate_fb_post.py
+
+      - name: Commit updated Facebook post history
+        run: |
+          if [ -f used_fb_posts.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add used_fb_posts.json
+            if ! git diff --staged --quiet; then
+              git commit -m "chore: record published Facebook photo post topic [skip ci]"
+              git pull --rebase -X ours origin main || true
+              git push
+            fi
+          fi
