@@ -1,6 +1,9 @@
 name: Daily Logic Malayalam Facebook Illustrated Post (5:30 PM IST)
 
 on:
+  schedule:
+    # 11:55 UTC = 5:25 PM IST (off-:00 slot to avoid GitHub cron congestion; posts ~5:30 PM IST)
+    - cron: "55 11 * * *"
   workflow_dispatch:
     inputs:
       theme_day_override:
