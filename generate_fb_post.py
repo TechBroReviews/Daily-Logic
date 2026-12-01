@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+"""
+Daily Logic Malayalam — Daily 5:30 PM IST Facebook Illustrated Hook Post Generator
+----------------------------------------------------------------------------------
+Publishes a high-contrast 1080x1350 (4:5) curiosity hook photo + 4-5 paragraph
+conversational Malayalam explainer to the Daily Logic Malayalam Facebook Page.
+Rotates across 7 distinct everyday-life subjects (Mon-Sun) and tracks history
+in used_fb_posts.json so topics never repeat.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import List, Optional, Tuple
+
+import requests
+from google import genai
+from google.genai import types
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from pydantic import BaseModel, Field
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+WORK_DIR = Path("build_fb_post")
+HISTORY_FILE = Path("used_fb_posts.json")
+SHORTS_HISTORY_FILE = Path("used_topics.json")
+GRAPH_API_VERSION = "v21.0"
+SKIP_UPLOAD = os.getenv("SKIP_UPLOAD", "false").lower() == "true"
+
+GEMINI_MODEL_CANDIDATES = [
+    os.getenv("GEMINI_MODEL", "").strip(),
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+]
+
+# 7-Day Subject Rotation (Mon=0 .. Sun=6)
+DAILY_THEMES = {
+    0: {
+        "name": "How Everyday Machines Work",
+        "name_ml": "യന്ത്രങ്ങളുടെ ഉള്ളറക്കഥ",
+        "badge_ml": "ഇതെങ്ങനെ പ്രവർത്തിക്കുന്നു?",
+        "focus": (
+            "Explain the fascinating inner mechanism of an everyday machine or appliance "
+            "(ceiling fan capacitor, pressure cooker valve, mixer grinder motor, fridge compressor, "
+            "washing machine spin drum, microwave magnetron, or electric kettle)."
+        ),
+        "rss": "https://syndication.howstuffworks.com/rss/HSW",
+    },
+    1: {
+        "name": "Solar, Electricity & Home Energy",
+        "name_ml": "സോളാർ & ഹോം എനർജി",
+        "badge_ml": "നിങ്ങൾക്കറിയാമോ?",
+        "focus": (
+            "Cover practical home energy, rooftop solar panels, net metering, inverter/battery care, "
+            "KSEB electricity bill saving science, earthing, or BLDC/LED efficiency tips for Kerala homes."
+        ),
+        "rss": "https://www.sciencedaily.com/rss/matter_energy/solar_energy.xml",
+    },
+    2: {
+        "name": "Kitchen & Food Science",
+        "name_ml": "അടുക്കളയിലെ ശാസ്ത്രം",
+        "badge_ml": "ഇതിന്റെ രഹസ്യം എന്ത്?",
+        "focus": (
+            "Explain everyday kitchen & food curiosities (why onions make us cry, why milk boils over, "
+            "why honey never spoils, how induction stoves heat without flame, or pressure cooking physics)."
+        ),
+        "rss": "https://www.sciencedaily.com/rss/strange_offbeat.xml",
+    },
+    3: {
+        "name": "Human Body & Brain Curiosities",
+        "name_ml": "ശരീരവും മനസ്സും",
+        "badge_ml": "എന്തുകൊണ്ടാണിങ്ങനെ?",
+        "focus": (
+            "Explore relatable human body & brain wonders (why yawning is contagious, why we jerk when falling asleep, "
+            "why mosquitoes prefer certain people, goosebumps, brain freeze, or how ears balance our body)."
+        ),
+        "rss": "https://www.sciencedaily.com/rss/health_medicine.xml",
+    },
+    4: {
+        "name": "Vehicles, Engineering & Road Logic",
+        "name_ml": "വാഹനങ്ങളും റോഡ് ലോജിക്കും",
+        "badge_ml": "ശരിക്കും കാരണം ഇതാണ്!",
+        "focus": (
+            "Explain everyday vehicle & transport engineering (ABS brakes on wet roads, tire tread patterns, "
+            "airbag crash sensors, why railway tracks have crushed stones, or airplane window tiny hole)."
+        ),
+        "rss": "https://syndication.howstuffworks.com/rss/HSW",
+    },
+    5: {
+        "name": "Nature, Weather & Amazing Earth",
+        "name_ml": "പ്രകൃതിയും ഭൂമിയും",
+        "badge_ml": "അത്ഭുതകരമായ ശാസ്ത്രം!",
+        "focus": (
+            "Explore everyday Earth, weather & animal wonders (why birds don't get electrocuted on power lines, "
+            "how lightning forms, why sea water is salty, petrichor rain smell, or how cats always land on their feet)."
+        ),
+        "rss": "https://www.sciencedaily.com/rss/earth_climate.xml",
+    },
+    6: {
+        "name": "Sunday Myth Buster & Trending Fact Check",
+        "name_ml": "സൺഡേ മിത്ത് ബസ്റ്റർ",
+        "badge_ml": "മിഥ്യയോ സത്യമോ?",
+        "focus": (
+            "Bust a widely believed everyday myth or trending curiosity in Kerala/India with clear science "
+            "(fast charging vs battery health, cracking knuckles & arthritis, sleeping under trees at night, "
+            "fan speed vs power bill, or drinking water standing up)."
+        ),
+        "rss": "https://trends.google.com/trending/rss?geo=IN",
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Structured Output Schema
+# ---------------------------------------------------------------------------
+class FacebookPhotoPostPlan(BaseModel):
+    topic_key: str = Field(description="Concise unique English topic identifier (snake_case, for deduplication).")
+    photo_badge_ml: str = Field(description="Short 2-to-4 word Malayalam top pill badge (e.g. 'ഇതിന്റെ സത്യം എന്ത്?').")
+    photo_hook_ml: str = Field(
+        description="Bold 4-to-7 word curiosity-sparking Malayalam question/hook for the photo (ending with '?' or '!')."
+    )
+    image_search_queries: List[str] = Field(
+        description="3 concrete, colorful 2-to-4 word English visual search terms for high-res photos (no abbreviations)."
+    )
+    ai_image_prompt: str = Field(
+        description="Detailed English visual prompt for a vibrant, high-contrast, colorful photograph/illustration (strictly NO text/words/watermarks)."
+    )
+    paragraphs_ml: List[str] = Field(
+        description=(
+            "4 to 5 engaging paragraphs in warm, conversational Kerala Malayalam: "
+            "P1=Hook question/relatable scenario, P2-P3=How it actually works in simple Malayalam, "
+            "P4=Practical everyday takeaway/tip, P5=Friendly question asking readers to comment + follow Daily Logic Malayalam."
+        )
+    )
+    hashtags: List[str] = Field(
+        description="6 to 8 relevant Malayalam & English hashtags (each starting with #), including #DailyLogicMalayalam."
+    )
+
+
+# ---------------------------------------------------------------------------
+# History & Deduplication
+# ---------------------------------------------------------------------------
+def load_json_list(path: Path) -> List[str]:
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [str(x) for x in data]
+        except Exception:
+            pass
+    return []
+
+
+def save_fb_topic(topic_key: str, history: List[str]) -> None:
+    history.append(topic_key)
+    HISTORY_FILE.write_text(json.dumps(history[-500:], ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def fetch_rss_inspiration(rss_url: str, avoid: List[str]) -> str:
+    try:
+        r = requests.get(rss_url, headers={"User-Agent": "DailyLogicMalayalamBot/1.0"}, timeout=15)
+        if r.ok:
+            root = ET.fromstring(r.content)
+            items = root.findall(".//item") or root.findall(".//{http://www.w3.org/2005/Atom}entry")
+            for item in items[:12]:
+                t_el = item.find("title") or item.find("{http://www.w3.org/2005/Atom}title")
+                title = (t_el.text or "").strip() if t_el is not None else ""
+                if title and not any(title.lower() in prev.lower() or prev.lower() in title.lower() for prev in avoid[-40:]):
+                    return title
+    except Exception as exc:
+        print(f"[WARN] RSS inspiration skipped ({rss_url}): {exc}")
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Step 1: Generate 4-5 Paragraph Malayalam Post Plan
+# ---------------------------------------------------------------------------
+def generate_fb_post_plan(theme: dict, avoid_list: List[str]) -> FacebookPhotoPostPlan:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("Missing required GitHub Secret 'GEMINI_API_KEY'.")
+    client = genai.Client(api_key=api_key)
+
+    today_ist = datetime.now(IST_TZ).strftime("%B %d, %Y")
+    rss_hint = fetch_rss_inspiration(theme["rss"], avoid_list)
+    avoid_str = ", ".join(avoid_list[-40:]) if avoid_list else "None"
+
+    prompt = f"""
+You are the writer for "Daily Logic Malayalam" on Facebook — known for captivating, easy-to-read Malayalam posts that explain how everyday things work and spark lively comment discussions.
+
+Today ({today_ist}) Theme: {theme['name']} ({theme['name_ml']})
+Theme Focus: {theme['focus']}
+Optional Fresh Inspiration: {rss_hint or 'Pick a highly relatable Kerala/Indian everyday curiosity fitting today’s theme.'}
+STRICTLY AVOID REPEATING THESE TOPICS: {avoid_str}
+
+WRITING RULES:
+1. Write 4 to 5 well-paced, engaging paragraphs in warm, conversational Kerala Malayalam (like talking to a curious friend — NOT stiff textbook prose).
+2. Include verified, accurate scientific/engineering facts — no made-up statistics.
+3. Paragraph 1 should open with an irresistible hook that makes Facebook scrollers tap "See more".
+4. Paragraphs 2–3 should clearly explain the mechanism or science behind it with a relatable daily-life example.
+5. Paragraph 4 should give a useful practical takeaway or surprising bonus fact.
+6. Paragraph 5 should ask a friendly question inviting readers to share their experience in the comments, and remind them to follow "ഡെയിലി ലോജിക് മലയാളം" (Daily Logic Malayalam).
+7. Keep 'photo_hook_ml' short (4–7 Malayalam words ending with '?' or '!') so it looks huge and punchy on the 1080x1350 cover image.
+8. Keep 'image_search_queries' strictly in literal ENGLISH (e.g. 'rooftop solar panel sunlight', 'ceiling fan motor coil').
+"""
+    last_err = None
+    for model_name in [m for m in GEMINI_MODEL_CANDIDATES if m]:
+        try:
+            print(f"      Trying Gemini model: {model_name}")
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=FacebookPhotoPostPlan,
+                    temperature=0.8,
+                ),
+            )
+            return FacebookPhotoPostPlan.model_validate_json(resp.text)
+        except Exception as exc:
+            print(f"[WARN] Model '{model_name}' failed: {exc}")
+            last_err = exc
+    raise RuntimeError(f"All Gemini models failed: {last_err}")
+
+
+# ---------------------------------------------------------------------------
+# Step 2: High-Res, High-Contrast 1080x1350 (4:5) Hook Photo Builder
+# ---------------------------------------------------------------------------
+def find_malayalam_font() -> str:
+    for path in (
+        "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Bold.ttf",
+        "/usr/share/fonts/truetype/smc/Manjari-Bold.ttf",
+        "/usr/share/fonts/truetype/malayalam/Manjari-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Regular.ttf",
+    ):
+        if Path(path).exists():
+            return path
+    return "DejaVuSans-Bold.ttf"
+
+
+def find_latin_font() -> str:
+    for path in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ):
+        if Path(path).exists():
+            return path
+    return "DejaVuSans-Bold.ttf"
+
+
+def _split_script_runs(text: str) -> List[Tuple[str, bool]]:
+    return [(p, bool(re.fullmatch(r"[A-Za-z0-9]+", p))) for p in re.findall(r"[A-Za-z0-9]+|[^A-Za-z0-9]+", text)]
+
+
+def measure_mixed_width(draw: ImageDraw.ImageDraw, text: str, ml_f, lat_f) -> float:
+    return sum(draw.textlength(s, font=lat_f if is_lat else ml_f) for s, is_lat in _split_script_runs(text))
+
+
+def wrap_mixed_text_px(draw: ImageDraw.ImageDraw, text: str, ml_f, lat_f, max_w: int) -> List[str]:
+    lines, cur = [], ""
+    for w in text.split():
+        test = f"{cur} {w}".strip()
+        if measure_mixed_width(draw, test, ml_f, lat_f) <= max_w:
+            cur = test
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines or [text]
+
+
+def draw_mixed_centered_lines(
+    draw: ImageDraw.ImageDraw, cx: int, cy: int, lines: List[str], ml_f, lat_f, fill: Tuple[int, ...], line_spacing: int = 18
+) -> None:
+    line_h = ml_f.size + line_spacing
+    total_h = len(lines) * line_h - line_spacing
+    cur_y = cy - total_h // 2 + ml_f.size // 2
+    for ln in lines:
+        w = measure_mixed_width(draw, ln, ml_f, lat_f)
+        cur_x = cx - w / 2.0
+        for seg, is_lat in _split_script_runs(ln):
+            fnt = lat_f if is_lat else ml_f
+            draw.text((cur_x, cur_y), seg, font=fnt, fill=fill, anchor="lm")
+            cur_x += draw.textlength(seg, font=fnt)
+        cur_y += line_h
+
+
+def fetch_high_res_photo(plan: FacebookPhotoPostPlan, out_jpg: Path) -> bool:
+    # 1. Gemini Image Generation (if Paid Tier available)
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key and plan.ai_image_prompt.strip():
+        client = genai.Client(api_key=api_key)
+        for img_model in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"):
+            try:
+                resp = client.models.generate_content(
+                    model=img_model,
+                    contents=(
+                        f"{plan.ai_image_prompt}. Ultra-crisp, vibrant, high-contrast editorial photography, "
+                        "dramatic lighting, rich colors. Strictly NO text, NO words, NO letters, NO watermarks."
+                    ),
+                    config=types.GenerateContentConfig(
+                        response_mime_type=None,
+                        response_modalities=["IMAGE"],
+                        image_config=types.ImageConfig(aspect_ratio="3:4"),
+                    ),
+                )
+                for cand in getattr(resp, "candidates", []) or []:
+                    for part in getattr(cand.content, "parts", []) or []:
+                        inline = getattr(part, "inline_data", None)
+                        if inline and getattr(inline, "data", None):
+                            out_jpg.write_bytes(inline.data)
+                            with Image.open(out_jpg) as im:
+                                if im.width >= 600:
+                                    im.convert("RGB").save(out_jpg, quality=95)
+                                    print(f"[SUCCESS] Generated vibrant cover photo via {img_model}")
+                                    return True
+            except Exception as exc:
+                print(f"[INFO] Gemini image ({img_model}) skipped: {exc}")
+
+    # 2. Pexels High-Res Photos
+    pexels_key = os.getenv("PEXELS_API_KEY", "").strip()
+    if pexels_key:
+        for q in plan.image_search_queries:
+            try:
+                r = requests.get(
+                    "https://api.pexels.com/v1/search",
+                    params={"query": q, "per_page": 5},
+                    headers={"Authorization": pexels_key},
+                    timeout=15,
+                )
+                for ph in (r.json().get("photos", []) if r.ok else []):
+                    url = ph.get("src", {}).get("large2x") or ph.get("src", {}).get("large")
+                    if url:
+                        ir = requests.get(url, timeout=25)
+                        if ir.ok and len(ir.content) > 25000:
+                            out_jpg.write_bytes(ir.content)
+                            with Image.open(out_jpg) as im:
+                                if im.width >= 700:
+                                    im.convert("RGB").save(out_jpg, quality=95)
+                                    print(f"[INFO] Fetched high-res Pexels photo for '{q}'")
+                                    return True
+            except Exception:
+                pass
+
+    # 3. Pixabay High-Res Photos
+    pixabay_key = os.getenv("PIXABAY_API_KEY", "").strip()
+    if pixabay_key:
+        for q in plan.image_search_queries:
+            try:
+                r = requests.get(
+                    "https://pixabay.com/api/",
+                    params={"key": pixabay_key, "q": q, "image_type": "photo", "per_page": 5, "safesearch": "true"},
+                    timeout=15,
+                )
+                for h in (r.json().get("hits", []) if r.ok else []):
+                    url = h.get("largeImageURL") or h.get("webformatURL")
+                    if url:
+                        ir = requests.get(url, timeout=25)
+                        if ir.ok and len(ir.content) > 25000:
+                            out_jpg.write_bytes(ir.content)
+                            with Image.open(out_jpg) as im:
+                                if im.width >= 700:
+                                    im.convert("RGB").save(out_jpg, quality=95)
+                                    print(f"[INFO] Fetched high-res Pixabay photo for '{q}'")
+                                    return True
+            except Exception:
+                pass
+
+    # 4. Openverse / Wikimedia Commons Free High-Res Photos
+    headers = {"User-Agent": "DailyLogicMalayalamBot/1.0"}
+    for q in plan.image_search_queries:
+        try:
+            r = requests.get(
+                "https://api.openverse.org/v1/images/",
+                params={"q": q, "license_type": "commercial,modification", "page_size": 5},
+                headers=headers,
+                timeout=15,
+            )
+            for res in (r.json().get("results", []) if r.ok else []):
+                u = res.get("url", "")
+                if u and not u.lower().endswith(".svg"):
+                    ir = requests.get(u, headers=headers, timeout=20)
+                    if ir.ok and len(ir.content) > 25000:
+                        out_jpg.write_bytes(ir.content)
+                        with Image.open(out_jpg) as im:
+                            if im.width >= 600:
+                                im.convert("RGB").save(out_jpg, quality=95)
+                                print(f"[INFO] Fetched Openverse photo for '{q}'")
+                                return True
+        except Exception:
+            pass
+    return False
+
+
+def render_facebook_hook_photo(raw_jpg: Optional[Path], plan: FacebookPhotoPostPlan, theme: dict, out_jpg: Path) -> None:
+    """Renders a crisp, colorful, high-contrast 1080x1350 (4:5) Facebook hook image."""
+    W, H = 1080, 1350
+    if raw_jpg and raw_jpg.exists():
+        base = Image.open(raw_jpg).convert("RGB")
+        base = ImageEnhance.Color(base).enhance(1.36)
+        base = ImageEnhance.Contrast(base).enhance(1.18)
+        base = ImageEnhance.Sharpness(base).enhance(1.15)
+        scale = max(W / base.width, H / base.height)
+        res = base.resize((int(base.width * scale), int(base.height * scale)), Image.Resampling.LANCZOS)
+        canvas = res.crop(((res.width - W) // 2, (res.height - H) // 2, (res.width + W) // 2, (res.height + H) // 2)).convert("RGBA")
+    else:
+        canvas = Image.new("RGBA", (W, H), (14, 24, 48, 255))
+
+    # Smooth top + bottom gradient scrims (keeps middle subject bright and vivid)
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    od = ImageDraw.Draw(ov)
+    for y in range(0, 260):
+        alpha = int(175 * (1.0 - y / 260))
+        od.line([(0, y), (W, y)], fill=(8, 14, 30, alpha))
+    for y in range(int(H * 0.50), H):
+        prog = (y - H * 0.50) / (H * 0.50)
+        alpha = int(232 * min(1.0, prog ** 0.85))
+        od.line([(0, y), (W, y)], fill=(8, 14, 30, alpha))
+    canvas = Image.alpha_composite(canvas, ov)
+
+    d = ImageDraw.Draw(canvas)
+    ml_font_path = find_malayalam_font()
+    lat_font_path = find_latin_font()
+
+    # Vibrant outer frame
+    d.rectangle([8, 8, W - 9, H - 9], outline=(255, 214, 0, 255), width=14)
+
+    # Top hook badge
+    badge_text = (plan.photo_badge_ml or theme["badge_ml"]).strip()
+    f_badge_ml = ImageFont.truetype(ml_font_path, 38)
+    f_badge_lat = ImageFont.truetype(lat_font_path, 38)
+    bw = min(840, int(measure_mixed_width(d, badge_text, f_badge_ml, f_badge_lat)) + 90)
+    bx0 = (W - bw) // 2
+    d.rounded_rectangle([bx0, 56, bx0 + bw, 136], radius=40, fill=(239, 68, 68, 255), outline=(255, 255, 255, 255), width=4)
+    draw_mixed_centered_lines(d, W // 2, 96, [badge_text], f_badge_ml, f_badge_lat, (255, 255, 255, 255))
+
+    # Bold Malayalam curiosity hook question in lower third
+    f_hook_ml = ImageFont.truetype(ml_font_path, 60)
+    f_hook_lat = ImageFont.truetype(lat_font_path, 60)
+    lines = wrap_mixed_text_px(d, plan.photo_hook_ml, f_hook_ml, f_hook_lat, 900)[:3]
+    hook_cy = int(H * 0.76)
+    draw_mixed_centered_lines(d, W // 2 + 4, hook_cy + 4, lines, f_hook_ml, f_hook_lat, (0, 0, 0, 235), line_spacing=20)
+    draw_mixed_centered_lines(d, W // 2, hook_cy, lines, f_hook_ml, f_hook_lat, (255, 235, 59, 255), line_spacing=20)
+
+    # Brand pill at bottom
+    f_brand = ImageFont.truetype(ml_font_path, 30)
+    d.rounded_rectangle([300, H - 118, W - 300, H - 56], radius=31, fill=(0, 180, 216, 240))
+    d.text((W // 2, H - 87), "ഡെയിലി ലോജിക് മലയാളം", font=f_brand, fill=(255, 255, 255, 255), anchor="mm")
+
+    canvas.convert("RGB").save(out_jpg, quality=95)
+
+
+# ---------------------------------------------------------------------------
+# Step 3: Publish Photo + Description to Facebook Page
+# ---------------------------------------------------------------------------
+def publish_photo_to_facebook(photo_jpg: Path, message: str) -> str:
+    access_token = os.getenv("META_ACCESS_TOKEN", "").strip()
+    fb_page_id = os.getenv("FB_PAGE_ID", "").strip()
+    if not access_token or not fb_page_id:
+        raise RuntimeError("Missing META_ACCESS_TOKEN or FB_PAGE_ID GitHub Secret.")
+
+    # Exchange User Token for Page Access Token automatically
+    try:
+        pt = requests.get(
+            f"https://graph.facebook.com/{GRAPH_API_VERSION}/{fb_page_id}",
+            params={"fields": "access_token", "access_token": access_token},
+            timeout=20,
+        )
+        if pt.ok and pt.json().get("access_token"):
+            access_token = pt.json()["access_token"]
+            print("[INFO] Resolved Page Access Token for Facebook Page.")
+    except Exception as exc:
+        print(f"[WARN] Page token exchange skipped ({exc}); using META_ACCESS_TOKEN directly.")
+
+    url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{fb_page_id}/photos"
+    with open(photo_jpg, "rb") as img_f:
+        resp = requests.post(
+            url,
+            data={"caption": message, "published": "true", "access_token": access_token},
+            files={"source": ("hook_post.jpg", img_f, "image/jpeg")},
+            timeout=60,
+        )
+    if not resp.ok:
+        print(f"[ERROR] Facebook Photo post HTTP {resp.status_code}: {resp.text}")
+        resp.raise_for_status()
+    data = resp.json()
+    post_id = data.get("post_id") or data.get("id", "")
+    print(f"[SUCCESS] Published Facebook Illustrated Post! ID: {post_id}")
+    return post_id
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+def main() -> None:
+    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    wd = datetime.now(IST_TZ).weekday()
+    theme_override = os.getenv("FB_THEME_DAY", "").strip()
+    if theme_override.isdigit() and int(theme_override) in DAILY_THEMES:
+        wd = int(theme_override)
+    theme = DAILY_THEMES[wd]
+
+    fb_history = load_json_list(HISTORY_FILE)
+    shorts_history = load_json_list(SHORTS_HISTORY_FILE)
+    avoid_list = fb_history + shorts_history[-30:]
+
+    print(f"[1/4] Generating 4-5 paragraph Malayalam post for theme: {theme['name']} ({theme['name_ml']})...")
+    plan = generate_fb_post_plan(theme, avoid_list)
+    print(f"      Topic: {plan.topic_key} | Hook: {plan.photo_hook_ml}")
+
+    print("[2/4] Fetching high-resolution visual & rendering 1080x1350 hook photo...")
+    raw_jpg = WORK_DIR / "raw_subject.jpg"
+    got_raw = fetch_high_res_photo(plan, raw_jpg)
+    final_jpg = WORK_DIR / "fb_hook_post.jpg"
+    render_facebook_hook_photo(raw_jpg if got_raw else None, plan, theme, final_jpg)
+
+    paragraphs = [p.strip() for p in plan.paragraphs_ml if p.strip()]
+    tags_line = " ".join(t if t.startswith("#") else f"#{t}" for t in plan.hashtags)
+    full_message = "\n\n".join(paragraphs) + f"\n\n{tags_line}"
+    (WORK_DIR / "fb_post_caption.txt").write_text(full_message, encoding="utf-8")
+
+    if SKIP_UPLOAD or "--dry-run" in sys.argv:
+        print("[SKIP] Dry-run / SKIP_UPLOAD enabled — saved fb_hook_post.jpg and fb_post_caption.txt without posting.")
+        return
+
+    print("[3/4] Publishing photo + Malayalam story to Facebook Page...")
+    publish_photo_to_facebook(final_jpg, full_message)
+
+    print("[4/4] Saving topic history to used_fb_posts.json...")
+    save_fb_topic(plan.topic_key, fb_history)
+    print("[DONE] 5:30 PM IST Facebook Photo Post complete!")
+
+
+if __name__ == "__main__":
+    main()
