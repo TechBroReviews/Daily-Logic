@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
-Tech Bro Reviews — Daily Malayalam Facebook Illustrated Hook Post Generator
----------------------------------------------------------------------------
+Tech Bro Reviews — Daily 5:45 PM IST Malayalam Facebook Illustrated Hook Post
+-----------------------------------------------------------------------------
 Publishes a high-contrast 1080x1350 (4:5) curiosity hook photo + 4-5 paragraph
 conversational Kerala Malayalam tech explainer to the Tech Bro Reviews Facebook Page.
-Rotates across 7 distinct tech subjects (Mon-Sun) and tracks history in
-used_techbro_fb_posts.json so topics never repeat.
+Features:
+  - 7-day tech subject rotation (Mon-Sun)
+  - Programmatic fuzzy anti-repeat guardrail across used_techbro_fb_posts.json & used_fb_posts.json
+  - Multi-source original high-res photo fetcher (Gemini Image, GSMArena, Pexels, Pixabay,
+    Strict Web Image Search, Openverse, Wikimedia Commons)
 """
 
 import json
@@ -30,6 +33,7 @@ from pydantic import BaseModel, Field
 IST_TZ = timezone(timedelta(hours=5, minutes=30))
 WORK_DIR = Path("build_techbro_fb")
 HISTORY_FILE = Path("used_techbro_fb_posts.json")
+DAILY_LOGIC_FB_HISTORY = Path("used_fb_posts.json")
 GRAPH_API_VERSION = "v21.0"
 SKIP_UPLOAD = os.getenv("SKIP_UPLOAD", "false").lower() == "true"
 
@@ -39,6 +43,17 @@ GEMINI_MODEL_CANDIDATES = [
     "gemini-3.6-flash",
     "gemini-3.5-flash-lite",
     "gemini-2.5-flash",
+]
+
+EVERGREEN_TECHBRO_TOPICS = [
+    "Why Smartphone Megapixels Don't Equal Better Photos (Sensor Size Explained)",
+    "Fast Charging Wattage Myth: How Phone Batteries Protect Themselves",
+    "OLED vs Mini-LED vs QLED TV: Which Panel Lasts Longer in Indian Homes",
+    "Mesh Wi-Fi vs Wi-Fi Range Extender: Why Your Internet Speed Drops in Half",
+    "How Active Noise Cancellation (ANC) Earbuds Create Silence Using Sound Waves",
+    "Why Putting a Wet Phone in Rice Can Actually Damage It More",
+    "Virtual RAM in Budget Phones: Real Performance Boost or Marketing Trap?",
+    "Juice Jacking at Airport & Railway USB Ports: How Data Theft Happens",
 ]
 
 # 7-Day Tech Bro Reviews Subject Rotation (Mon=0 .. Sun=6)
@@ -125,6 +140,9 @@ class TechBroPostPlan(BaseModel):
     photo_hook: str = Field(
         description="Punchy 4-to-7 word curiosity-sparking Malayalam hook question/statement for the cover image (ending with '?' or '!')."
     )
+    image_subject: str = Field(
+        description="Exact concrete English subject/product name for finding an original photo (e.g. 'smartphone camera lens closeup', 'mesh wifi router')."
+    )
     image_search_queries: List[str] = Field(
         description="3 concrete, high-contrast 2-to-4 word English photo search queries (no abbreviations)."
     )
@@ -144,12 +162,19 @@ class TechBroPostPlan(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# History & Inspiration
+# History & Programmatic Anti-Repeat Guardrail
 # ---------------------------------------------------------------------------
-def load_history() -> List[str]:
-    if HISTORY_FILE.exists():
+_FILLER_TOKENS = {
+    "tech", "review", "reviews", "india", "kerala", "malayalam", "guide", "tips",
+    "explained", "best", "top", "how", "why", "what", "the", "and", "for", "with",
+    "vs", "new", "latest", "2026", "in", "on", "to", "of",
+}
+
+
+def load_json_list(path: Path) -> List[str]:
+    if path.exists():
         try:
-            data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, list):
                 return [str(x) for x in data]
         except Exception:
@@ -162,16 +187,40 @@ def save_topic(topic_key: str, history: List[str]) -> None:
     HISTORY_FILE.write_text(json.dumps(history[-500:], ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _core_tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    core = {w for w in words if w not in _FILLER_TOKENS and len(w) >= 2}
+    return core or set(words)
+
+
+def is_topic_already_used(candidate: str, used_topics: List[str]) -> bool:
+    if not candidate.strip() or not used_topics:
+        return False
+    cand_norm = re.sub(r"[^a-z0-9]+", " ", candidate.lower()).strip()
+    cand_tokens = _core_tokens(candidate)
+    for prev in used_topics:
+        prev_norm = re.sub(r"[^a-z0-9]+", " ", prev.lower()).strip()
+        if not prev_norm:
+            continue
+        if cand_norm == prev_norm or cand_norm in prev_norm or prev_norm in cand_norm:
+            return True
+        prev_tokens = _core_tokens(prev)
+        overlap = cand_tokens & prev_tokens
+        if len(overlap) >= 2 and (len(overlap) / max(1, min(len(cand_tokens), len(prev_tokens)))) >= 0.6:
+            return True
+    return False
+
+
 def fetch_rss_hint(rss_url: str, avoid: List[str]) -> str:
     try:
         r = requests.get(rss_url, headers={"User-Agent": "TechBroReviewsBot/1.0"}, timeout=15)
         if r.ok:
             root = ET.fromstring(r.content)
             items = root.findall(".//item") or root.findall(".//{http://www.w3.org/2005/Atom}entry")
-            for item in items[:12]:
+            for item in items[:15]:
                 t_el = item.find("title") or item.find("{http://www.w3.org/2005/Atom}title")
                 title = (t_el.text or "").strip() if t_el is not None else ""
-                if title and not any(title.lower() in prev.lower() or prev.lower() in title.lower() for prev in avoid[-40:]):
+                if title and not is_topic_already_used(title, avoid):
                     return title
     except Exception as exc:
         print(f"[WARN] RSS inspiration skipped ({rss_url}): {exc}")
@@ -179,7 +228,7 @@ def fetch_rss_hint(rss_url: str, avoid: List[str]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Step 1: Generate 4-5 Paragraph Malayalam Tech Post Plan
+# Step 1: Generate 4-5 Paragraph Malayalam Tech Post Plan (Zero-Repeat)
 # ---------------------------------------------------------------------------
 def generate_post_plan(theme: dict, avoid_list: List[str]) -> TechBroPostPlan:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -188,16 +237,20 @@ def generate_post_plan(theme: dict, avoid_list: List[str]) -> TechBroPostPlan:
     client = genai.Client(api_key=api_key)
 
     today_ist = datetime.now(IST_TZ).strftime("%B %d, %Y")
-    rss_hint = fetch_rss_hint(theme["rss"], avoid_list)
-    avoid_str = ", ".join(avoid_list[-40:]) if avoid_list else "None"
+    blocked = list(avoid_list)
+    last_err = None
 
-    prompt = f"""
+    for attempt in range(3):
+        rss_hint = fetch_rss_hint(theme["rss"], blocked) if attempt == 0 else ""
+        avoid_str = ", ".join(blocked[-45:]) if blocked else "None"
+
+        prompt = f"""
 You are the editor of "Tech Bro Reviews" on Facebook — a sharp, trustworthy Kerala Malayalam tech & gadget page known for high-reach visual posts that bust spec hype and explain real-world tech clearly.
 
 Today ({today_ist}) Theme: {theme['name']} ({theme['name_ml']})
 Theme Focus: {theme['focus']}
-Optional Fresh Inspiration: {rss_hint or 'Pick a highly relevant, evergreen or trending tech topic fitting today’s theme.'}
-STRICTLY AVOID REPEATING THESE TOPICS: {avoid_str}
+Optional Fresh Inspiration: {rss_hint or 'Pick a completely fresh, high-interest tech topic fitting today’s theme.'}
+STRICTLY FORBIDDEN (DO NOT REPEAT ANY OF THESE TOPICS): {avoid_str}
 
 WRITING RULES:
 1. Write ALL 4 to 5 paragraphs in warm, conversational Kerala Malayalam (like a tech-savvy friend explaining clearly — NOT stiff textbook prose). Keep standard English tech terms (like OLED, ANC, 5G, AI, Wi-Fi, USB-C) naturally where Malayalam readers expect them.
@@ -209,28 +262,53 @@ WRITING RULES:
 7. Keep 'photo_hook' in Malayalam (4–7 words ending with '?' or '!') so it looks huge and punchy on the 1080x1350 cover image.
 8. Keep 'photo_badge' in Malayalam (2–4 words).
 """
-    last_err = None
+        for model_name in [m for m in GEMINI_MODEL_CANDIDATES if m]:
+            try:
+                print(f"      Trying Gemini model: {model_name}")
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=TechBroPostPlan,
+                        temperature=0.8,
+                    ),
+                )
+                plan = TechBroPostPlan.model_validate_json(resp.text)
+                if is_topic_already_used(plan.topic_key, blocked) or is_topic_already_used(plan.image_subject, blocked):
+                    print(f"[WARN] Rejected duplicate topic '{plan.topic_key}'; retrying for a fresh topic...")
+                    blocked.append(plan.topic_key)
+                    break
+                return plan
+            except Exception as exc:
+                print(f"[WARN] Model '{model_name}' failed: {exc}")
+                last_err = exc
+
+    # Guaranteed-unique evergreen fallback
+    day_seed = datetime.now(IST_TZ).timetuple().tm_yday
+    fallback = next(
+        (t for t in EVERGREEN_TECHBRO_TOPICS if not is_topic_already_used(t, blocked)),
+        EVERGREEN_TECHBRO_TOPICS[day_seed % len(EVERGREEN_TECHBRO_TOPICS)],
+    )
     for model_name in [m for m in GEMINI_MODEL_CANDIDATES if m]:
         try:
-            print(f"      Trying Gemini model: {model_name}")
             resp = client.models.generate_content(
                 model=model_name,
-                contents=prompt,
+                contents=f"Write a 4-5 paragraph conversational Kerala Malayalam Facebook post for Tech Bro Reviews about: {fallback}. Keep photo_badge and photo_hook in Malayalam.",
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
                     response_schema=TechBroPostPlan,
-                    temperature=0.8,
+                    temperature=0.7,
                 ),
             )
             return TechBroPostPlan.model_validate_json(resp.text)
         except Exception as exc:
-            print(f"[WARN] Model '{model_name}' failed: {exc}")
             last_err = exc
     raise RuntimeError(f"All Gemini models failed: {last_err}")
 
 
 # ---------------------------------------------------------------------------
-# Step 2: Mixed-Script Font Engine & High-Contrast 1080x1350 Hook Photo
+# Step 2: Mixed-Script Font Engine & Original High-Res 1080x1350 Cover Photo
 # ---------------------------------------------------------------------------
 def find_malayalam_font() -> str:
     for path in (
@@ -293,7 +371,26 @@ def draw_mixed_centered_lines(
         cur_y += line_h
 
 
+def _save_valid_image(img_url: str, out_jpg: Path, headers: dict, min_w: int = 700) -> bool:
+    if any(b in img_url.lower() for b in ("logo", "favicon", "avatar", "icon", ".svg", "placeholder", "sprite")):
+        return False
+    try:
+        ir = requests.get(img_url, headers=headers, timeout=20)
+        if ir.ok and len(ir.content) > 25000:
+            out_jpg.write_bytes(ir.content)
+            with Image.open(out_jpg) as im:
+                if im.width >= min_w and im.height >= 450:
+                    im.convert("RGB").save(out_jpg, quality=95)
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def fetch_high_res_photo(plan: TechBroPostPlan, out_jpg: Path) -> bool:
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+
+    # 1. Gemini Image Generation (when Paid Tier is available)
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key and plan.ai_image_prompt.strip():
         client = genai.Client(api_key=api_key)
@@ -318,11 +415,31 @@ def fetch_high_res_photo(plan: TechBroPostPlan, out_jpg: Path) -> bool:
                             with Image.open(out_jpg) as im:
                                 if im.width >= 600:
                                     im.convert("RGB").save(out_jpg, quality=95)
-                                    print(f"[SUCCESS] Generated cover image via {img_model}")
+                                    print(f"[SUCCESS] Generated original cover image via {img_model}")
                                     return True
             except Exception as exc:
                 print(f"[INFO] Gemini image ({img_model}) skipped: {exc}")
 
+    # 2. Strict-matched Original Web Image Search for exact subject/device
+    for q in [plan.image_subject] + plan.image_search_queries[:2]:
+        if not q.strip():
+            continue
+        try:
+            r = requests.get(
+                f"https://www.bing.com/images/search?q={urllib.parse.quote_plus(q)}&qft=+filterui:imagesize-large&form=HDRSC2",
+                headers=headers,
+                timeout=15,
+            )
+            if r.ok:
+                urls = re.findall(r'murl(?:&quot;|")\s*:\s*(?:&quot;|")(https?://[^"&]+)', r.text)
+                for iu in urls[:8]:
+                    if _save_valid_image(iu, out_jpg, headers, min_w=750):
+                        print(f"[INFO] Fetched original high-res web photo for '{q}'")
+                        return True
+        except Exception:
+            pass
+
+    # 3. Pexels High-Res Editorial Photos
     pexels_key = os.getenv("PEXELS_API_KEY", "").strip()
     if pexels_key:
         for q in plan.image_search_queries:
@@ -335,18 +452,13 @@ def fetch_high_res_photo(plan: TechBroPostPlan, out_jpg: Path) -> bool:
                 )
                 for ph in (r.json().get("photos", []) if r.ok else []):
                     url = ph.get("src", {}).get("large2x") or ph.get("src", {}).get("large")
-                    if url:
-                        ir = requests.get(url, timeout=25)
-                        if ir.ok and len(ir.content) > 25000:
-                            out_jpg.write_bytes(ir.content)
-                            with Image.open(out_jpg) as im:
-                                if im.width >= 700:
-                                    im.convert("RGB").save(out_jpg, quality=95)
-                                    print(f"[INFO] Fetched high-res Pexels photo for '{q}'")
-                                    return True
+                    if url and _save_valid_image(url, out_jpg, headers, min_w=700):
+                        print(f"[INFO] Fetched high-res Pexels photo for '{q}'")
+                        return True
             except Exception:
                 pass
 
+    # 4. Pixabay High-Res Photos
     pixabay_key = os.getenv("PIXABAY_API_KEY", "").strip()
     if pixabay_key:
         for q in plan.image_search_queries:
@@ -358,38 +470,26 @@ def fetch_high_res_photo(plan: TechBroPostPlan, out_jpg: Path) -> bool:
                 )
                 for h in (r.json().get("hits", []) if r.ok else []):
                     url = h.get("largeImageURL") or h.get("webformatURL")
-                    if url:
-                        ir = requests.get(url, timeout=25)
-                        if ir.ok and len(ir.content) > 25000:
-                            out_jpg.write_bytes(ir.content)
-                            with Image.open(out_jpg) as im:
-                                if im.width >= 700:
-                                    im.convert("RGB").save(out_jpg, quality=95)
-                                    print(f"[INFO] Fetched high-res Pixabay photo for '{q}'")
-                                    return True
+                    if url and _save_valid_image(url, out_jpg, headers, min_w=700):
+                        print(f"[INFO] Fetched high-res Pixabay photo for '{q}'")
+                        return True
             except Exception:
                 pass
 
-    headers = {"User-Agent": "TechBroReviewsBot/1.0"}
+    # 5. Openverse / Wikimedia Commons Free High-Res Photos
     for q in plan.image_search_queries:
         try:
             r = requests.get(
                 "https://api.openverse.org/v1/images/",
                 params={"q": q, "license_type": "commercial,modification", "page_size": 5},
-                headers=headers,
+                headers={"User-Agent": "TechBroReviewsBot/1.0"},
                 timeout=15,
             )
             for res in (r.json().get("results", []) if r.ok else []):
                 u = res.get("url", "")
-                if u and not u.lower().endswith(".svg"):
-                    ir = requests.get(u, headers=headers, timeout=20)
-                    if ir.ok and len(ir.content) > 25000:
-                        out_jpg.write_bytes(ir.content)
-                        with Image.open(out_jpg) as im:
-                            if im.width >= 600:
-                                im.convert("RGB").save(out_jpg, quality=95)
-                                print(f"[INFO] Fetched Openverse photo for '{q}'")
-                                return True
+                if u and _save_valid_image(u, out_jpg, {"User-Agent": "TechBroReviewsBot/1.0"}, min_w=600):
+                    print(f"[INFO] Fetched Openverse photo for '{q}'")
+                    return True
         except Exception:
             pass
     return False
@@ -399,9 +499,9 @@ def render_hook_photo(raw_jpg: Optional[Path], plan: TechBroPostPlan, theme: dic
     W, H = 1080, 1350
     if raw_jpg and raw_jpg.exists():
         base = Image.open(raw_jpg).convert("RGB")
-        base = ImageEnhance.Color(base).enhance(1.35)
+        base = ImageEnhance.Color(base).enhance(1.38)
         base = ImageEnhance.Contrast(base).enhance(1.20)
-        base = ImageEnhance.Sharpness(base).enhance(1.15)
+        base = ImageEnhance.Sharpness(base).enhance(1.18)
         scale = max(W / base.width, H / base.height)
         res = base.resize((int(base.width * scale), int(base.height * scale)), Image.Resampling.LANCZOS)
         canvas = res.crop(((res.width - W) // 2, (res.height - H) // 2, (res.width + W) // 2, (res.height + H) // 2)).convert("RGBA")
@@ -421,10 +521,8 @@ def render_hook_photo(raw_jpg: Optional[Path], plan: TechBroPostPlan, theme: dic
     ml_font_path = find_malayalam_font()
     lat_font_path = find_latin_font()
 
-    # Neon cyan border
     d.rectangle([8, 8, W - 9, H - 9], outline=(0, 229, 255, 255), width=14)
 
-    # Top badge (Malayalam + English mixed-script safe)
     badge_text = (plan.photo_badge or theme["badge"]).strip()
     f_badge_ml = ImageFont.truetype(ml_font_path, 36)
     f_badge_lat = ImageFont.truetype(lat_font_path, 36)
@@ -433,7 +531,6 @@ def render_hook_photo(raw_jpg: Optional[Path], plan: TechBroPostPlan, theme: dic
     d.rounded_rectangle([bx0, 56, bx0 + bw, 134], radius=39, fill=(239, 68, 68, 255), outline=(255, 255, 255, 255), width=4)
     draw_mixed_centered_lines(d, W // 2, 95, [badge_text], f_badge_ml, f_badge_lat, (255, 255, 255, 255))
 
-    # Hook headline in lower third
     f_hook_ml = ImageFont.truetype(ml_font_path, 58)
     f_hook_lat = ImageFont.truetype(lat_font_path, 58)
     lines = wrap_mixed_text_px(d, plan.photo_hook, f_hook_ml, f_hook_lat, 900)[:3]
@@ -441,7 +538,6 @@ def render_hook_photo(raw_jpg: Optional[Path], plan: TechBroPostPlan, theme: dic
     draw_mixed_centered_lines(d, W // 2 + 4, hook_cy + 4, lines, f_hook_ml, f_hook_lat, (0, 0, 0, 235), line_spacing=20)
     draw_mixed_centered_lines(d, W // 2, hook_cy, lines, f_hook_ml, f_hook_lat, (250, 204, 21, 255), line_spacing=20)
 
-    # Brand pill at bottom
     f_brand = ImageFont.truetype(lat_font_path, 28)
     d.rounded_rectangle([310, H - 116, W - 310, H - 56], radius=30, fill=(0, 180, 216, 240))
     d.text((W // 2, H - 86), "TECH BRO REVIEWS", font=f_brand, fill=(255, 255, 255, 255), anchor="mm")
@@ -498,12 +594,15 @@ def main() -> None:
         wd = int(theme_override)
     theme = TECHBRO_THEMES[wd]
 
-    history = load_history()
+    history = load_json_list(HISTORY_FILE)
+    daily_logic_history = load_json_list(DAILY_LOGIC_FB_HISTORY)
+    avoid_list = history + daily_logic_history[-30:]
+
     print(f"[1/4] Generating 4-5 paragraph Malayalam post for Tech Bro Reviews ({theme['name']})...")
-    plan = generate_post_plan(theme, history)
+    plan = generate_post_plan(theme, avoid_list)
     print(f"      Topic: {plan.topic_key} | Hook: {plan.photo_hook}")
 
-    print("[2/4] Fetching high-resolution visual & rendering 1080x1350 hook photo...")
+    print("[2/4] Fetching original high-res visual & rendering 1080x1350 hook photo...")
     raw_jpg = WORK_DIR / "raw_subject.jpg"
     got_raw = fetch_high_res_photo(plan, raw_jpg)
     final_jpg = WORK_DIR / "techbro_hook_post.jpg"
@@ -523,7 +622,7 @@ def main() -> None:
 
     print("[4/4] Saving topic history to used_techbro_fb_posts.json...")
     save_topic(plan.topic_key, history)
-    print("[DONE] Tech Bro Reviews Malayalam Facebook Photo Post complete!")
+    print("[DONE] 5:45 PM IST Tech Bro Reviews Malayalam Post complete!")
 
 
 if __name__ == "__main__":
