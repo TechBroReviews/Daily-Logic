@@ -463,7 +463,7 @@ def render_facebook_hook_photo(raw_jpg: Optional[Path], plan: FacebookPhotoPostP
     ml_font_path = find_malayalam_font()
     lat_font_path = find_latin_font()
 
-    badge_text = (plan.photo_badge or theme["badge_ml"]).strip()
+    badge_text = (plan.photo_badge_ml or theme["badge_ml"]).strip()
     f_top_ml = ImageFont.truetype(ml_font_path, 76)
     f_top_lat = ImageFont.truetype(lat_font_path, 76)
     top_lines = wrap_mixed_text_px(d, badge_text, f_top_ml, f_top_lat, 960)[:1]
