@@ -667,6 +667,33 @@ def wrap_mixed_text_px(
     return lines or [text]
 
 
+
+def fetch_pollinations_flux_image(prompt_text: str, width: int, height: int, out_jpg: Path) -> bool:
+    """Free Flux AI illustration fallback (no API key needed) for dramatic X-ray/cutaway viral thumbnails."""
+    if not prompt_text.strip():
+        return False
+    full_prompt = (
+        f"{prompt_text}, dramatic dark studio lighting, glowing electric cyan and warm amber-gold rim light, "
+        "ultra-detailed 3D cutaway scientific illustration style, high contrast, vivid colors, clean dark top space for title, "
+        "no text, no letters, no watermark"
+    )
+    url = (
+        f"https://image.pollinations.ai/prompt/{urllib.parse.quote(full_prompt)}"
+        f"?width={width}&height={height}&nologo=true&model=flux"
+    )
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+        if r.ok and len(r.content) > 25000:
+            out_jpg.write_bytes(r.content)
+            with Image.open(out_jpg) as im:
+                if im.width >= 500 and im.height >= 400:
+                    im.convert("RGB").save(out_jpg, quality=95)
+                    print("[SUCCESS] Generated viral-style AI cover art via Pollinations Flux!")
+                    return True
+    except Exception as exc:
+        print(f"[WARN] Pollinations Flux skipped: {exc}")
+    return False
+
 def draw_mixed_centered_lines(
     draw: ImageDraw.ImageDraw,
     center_x: int,
@@ -676,6 +703,7 @@ def draw_mixed_centered_lines(
     lat_font: ImageFont.FreeTypeFont,
     fill: Tuple[int, ...],
     line_spacing: int = 14,
+    stroke_width: int = 0,
 ) -> None:
     line_h = ml_font.size + line_spacing
     total_h = len(lines) * line_h - line_spacing
@@ -685,7 +713,7 @@ def draw_mixed_centered_lines(
         cur_x = center_x - w / 2.0
         for seg, is_lat in _split_script_runs(ln):
             fnt = lat_font if is_lat else ml_font
-            draw.text((cur_x, cur_y), seg, font=fnt, fill=fill, anchor="lm")
+            draw.text((cur_x, cur_y), seg, font=fnt, fill=fill, anchor="lm", stroke_width=stroke_width, stroke_fill=(0, 0, 0, 255))
             cur_x += draw.textlength(seg, font=fnt)
         cur_y += line_h
 
@@ -721,7 +749,8 @@ def generate_gemini_topic_image(subject_query: str, aspect_ratio: str, out_jpg: 
                         return True
         except Exception as exc:
             print(f"[INFO] Gemini image gen ({img_model}) skipped (needs AI Studio Paid Tier): {exc}")
-    return False
+    w, h = (1080, 1920) if aspect_ratio == "9:16" else (1280, 720)
+    return fetch_pollinations_flux_image(subject_query, w, h, out_jpg)
 
 
 def fetch_short_topic_image(query: str, out_jpg: Path) -> bool:
@@ -780,46 +809,48 @@ def generate_curiosity_thumbnail(
         top = (resized.height - target_h) // 2
         canvas = resized.crop((left, top, left + target_w, top + target_h))
 
-        overlay = Image.new("RGBA", (target_w, target_h), (10, 16, 32, 95))
+        overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw_ov = ImageDraw.Draw(overlay)
-        band_y0 = int(target_h * (0.48 if is_vertical else 0.36))
-        draw_ov.rectangle([0, band_y0, target_w, target_h], fill=(10, 16, 34, 195))
+        top_fade = int(target_h * 0.36)
+        for yy in range(0, top_fade):
+            alpha = int(235 * ((1.0 - yy / top_fade) ** 0.75))
+            draw_ov.line([(0, yy), (target_w, yy)], fill=(5, 10, 20, alpha))
+        for yy in range(target_h - 140, target_h):
+            alpha = int(170 * ((yy - (target_h - 140)) / 140))
+            draw_ov.line([(0, yy), (target_w, yy)], fill=(5, 10, 20, alpha))
         canvas = Image.alpha_composite(canvas, overlay)
 
         draw = ImageDraw.Draw(canvas)
-        border_w = 18 if is_vertical else 14
-        draw.rectangle(
-            [border_w // 2, border_w // 2, target_w - border_w // 2, target_h - border_w // 2],
-            outline=(255, 214, 0, 255),
-            width=border_w,
+        lat_path = find_latin_font()
+
+        top_font = ImageFont.truetype(font_path, 66 if is_vertical else 58)
+        draw.text(
+            (target_w // 2, int(target_h * 0.11)),
+            "ഇതിന്റെ സത്യം എന്ത്?",
+            font=top_font,
+            fill=(255, 255, 255, 255),
+            anchor="mm",
+            stroke_width=8,
+            stroke_fill=(0, 0, 0, 255),
         )
 
-        badge_font = ImageFont.truetype(font_path, 42 if is_vertical else 34)
-        badge_text = "ഇതിന്റെ സത്യം എന്ത്?"
-        bx0 = int(target_w * 0.14)
-        bx1 = int(target_w * 0.86)
-        by0 = int(target_h * (0.12 if is_vertical else 0.09))
-        by1 = by0 + (88 if is_vertical else 72)
-        draw.rounded_rectangle([bx0, by0, bx1, by1], radius=44, fill=(255, 61, 46, 255), outline=(255, 255, 255, 255), width=4)
-        draw.text((target_w // 2, (by0 + by1) // 2), badge_text, font=badge_font, fill=(255, 255, 255, 255), anchor="mm")
-
-        lat_path = find_latin_font()
-        font_sz = 68 if is_vertical else 60
+        font_sz = 58 if is_vertical else 52
         q_font = ImageFont.truetype(font_path, font_sz)
         q_lat = ImageFont.truetype(lat_path, font_sz)
-        max_q_w = int(target_w * 0.84)
-        q_lines = wrap_mixed_text_px(draw, question_ml, q_font, q_lat, max_q_w)[:3]
-        q_y = int(target_h * (0.68 if is_vertical else 0.62))
-        draw_mixed_centered_lines(draw, target_w // 2 + 4, q_y + 4, q_lines, q_font, q_lat, (0, 0, 0, 230), line_spacing=20)
-        draw_mixed_centered_lines(draw, target_w // 2, q_y, q_lines, q_font, q_lat, (255, 235, 59, 255), line_spacing=20)
+        max_q_w = int(target_w * 0.88)
+        q_lines = wrap_mixed_text_px(draw, question_ml, q_font, q_lat, max_q_w)[:2]
+        q_y = int(target_h * 0.21)
+        draw_mixed_centered_lines(draw, target_w // 2, q_y, q_lines, q_font, q_lat, (255, 222, 33, 255), line_spacing=18, stroke_width=6)
 
-        brand_font = ImageFont.truetype(font_path, 34 if is_vertical else 28)
+        brand_font = ImageFont.truetype(font_path, 30 if is_vertical else 26)
         draw.text(
-            (target_w // 2, int(target_h * 0.90)),
+            (target_w - 44, target_h - 46),
             "ഡെയിലി ലോജിക് മലയാളം",
             font=brand_font,
-            fill=(0, 229, 255, 255),
-            anchor="mm",
+            fill=(0, 229, 255, 235),
+            anchor="rm",
+            stroke_width=3,
+            stroke_fill=(0, 0, 0, 220),
         )
         return canvas.convert("RGB")
 

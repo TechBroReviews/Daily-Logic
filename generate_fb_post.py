@@ -133,7 +133,7 @@ class FacebookPhotoPostPlan(BaseModel):
         description="3 concrete, colorful 2-to-4 word English visual search terms for high-res photos (no abbreviations)."
     )
     ai_image_prompt: str = Field(
-        description="Detailed English visual prompt for a vibrant, high-contrast, colorful photograph/illustration (strictly NO text/words/watermarks)."
+        description="Dramatic viral YouTube-thumbnail style visual prompt: glowing cutaway/X-ray or macro studio scene with electric cyan & warm amber rim lighting against a deep dark background (strictly NO text/words/watermarks)."
     )
     paragraphs_ml: List[str] = Field(
         description=(
@@ -281,8 +281,35 @@ def wrap_mixed_text_px(draw: ImageDraw.ImageDraw, text: str, ml_f, lat_f, max_w:
     return lines or [text]
 
 
+
+def fetch_pollinations_flux_image(prompt_text: str, width: int, height: int, out_jpg: Path) -> bool:
+    """Free Flux AI illustration fallback (no API key needed) for dramatic X-ray/cutaway viral thumbnails."""
+    if not prompt_text.strip():
+        return False
+    full_prompt = (
+        f"{prompt_text}, dramatic dark studio lighting, glowing electric cyan and warm amber-gold rim light, "
+        "ultra-detailed 3D cutaway scientific illustration style, high contrast, vivid colors, clean dark top space for title, "
+        "no text, no letters, no watermark"
+    )
+    url = (
+        f"https://image.pollinations.ai/prompt/{urllib.parse.quote(full_prompt)}"
+        f"?width={width}&height={height}&nologo=true&model=flux"
+    )
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+        if r.ok and len(r.content) > 25000:
+            out_jpg.write_bytes(r.content)
+            with Image.open(out_jpg) as im:
+                if im.width >= 500 and im.height >= 400:
+                    im.convert("RGB").save(out_jpg, quality=95)
+                    print("[SUCCESS] Generated viral-style AI cover art via Pollinations Flux!")
+                    return True
+    except Exception as exc:
+        print(f"[WARN] Pollinations Flux skipped: {exc}")
+    return False
+
 def draw_mixed_centered_lines(
-    draw: ImageDraw.ImageDraw, cx: int, cy: int, lines: List[str], ml_f, lat_f, fill: Tuple[int, ...], line_spacing: int = 18
+    draw: ImageDraw.ImageDraw, cx: int, cy: int, lines: List[str], ml_f, lat_f, fill: Tuple[int, ...], line_spacing: int = 18, stroke_width: int = 0
 ) -> None:
     line_h = ml_f.size + line_spacing
     total_h = len(lines) * line_h - line_spacing
@@ -292,7 +319,7 @@ def draw_mixed_centered_lines(
         cur_x = cx - w / 2.0
         for seg, is_lat in _split_script_runs(ln):
             fnt = lat_f if is_lat else ml_f
-            draw.text((cur_x, cur_y), seg, font=fnt, fill=fill, anchor="lm")
+            draw.text((cur_x, cur_y), seg, font=fnt, fill=fill, anchor="lm", stroke_width=stroke_width, stroke_fill=(0, 0, 0, 255))
             cur_x += draw.textlength(seg, font=fnt)
         cur_y += line_h
 
@@ -328,6 +355,10 @@ def fetch_high_res_photo(plan: FacebookPhotoPostPlan, out_jpg: Path) -> bool:
                                     return True
             except Exception as exc:
                 print(f"[INFO] Gemini image ({img_model}) skipped: {exc}")
+
+    # 1b. Free Pollinations Flux AI Illustration (for dramatic viral cutaway/glowing thumbnails)
+    if fetch_pollinations_flux_image(plan.ai_image_prompt, 1080, 1350, out_jpg):
+        return True
 
     # 2. Pexels High-Res Photos
     pexels_key = os.getenv("PEXELS_API_KEY", "").strip()
@@ -405,59 +436,46 @@ def fetch_high_res_photo(plan: FacebookPhotoPostPlan, out_jpg: Path) -> bool:
 
 
 def render_facebook_hook_photo(raw_jpg: Optional[Path], plan: FacebookPhotoPostPlan, theme: dict, out_jpg: Path) -> None:
-    """Renders a crisp, colorful, high-contrast 1080x1350 (4:5) Facebook hook image."""
+    """Renders a viral, high-contrast 1080x1350 (4:5) thumbnail with 2-tier outlined Malayalam typography."""
     W, H = 1080, 1350
     if raw_jpg and raw_jpg.exists():
         base = Image.open(raw_jpg).convert("RGB")
-        base = ImageEnhance.Color(base).enhance(1.36)
-        base = ImageEnhance.Contrast(base).enhance(1.18)
-        base = ImageEnhance.Sharpness(base).enhance(1.15)
+        base = ImageEnhance.Color(base).enhance(1.42)
+        base = ImageEnhance.Contrast(base).enhance(1.22)
+        base = ImageEnhance.Sharpness(base).enhance(1.20)
         scale = max(W / base.width, H / base.height)
         res = base.resize((int(base.width * scale), int(base.height * scale)), Image.Resampling.LANCZOS)
         canvas = res.crop(((res.width - W) // 2, (res.height - H) // 2, (res.width + W) // 2, (res.height + H) // 2)).convert("RGBA")
     else:
-        canvas = Image.new("RGBA", (W, H), (14, 24, 48, 255))
+        canvas = Image.new("RGBA", (W, H), (8, 16, 34, 255))
 
-    # Smooth top + bottom gradient scrims (keeps middle subject bright and vivid)
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     od = ImageDraw.Draw(ov)
-    for y in range(0, 260):
-        alpha = int(175 * (1.0 - y / 260))
-        od.line([(0, y), (W, y)], fill=(8, 14, 30, alpha))
-    for y in range(int(H * 0.50), H):
-        prog = (y - H * 0.50) / (H * 0.50)
-        alpha = int(232 * min(1.0, prog ** 0.85))
-        od.line([(0, y), (W, y)], fill=(8, 14, 30, alpha))
+    for y in range(0, 480):
+        alpha = int(235 * ((1.0 - y / 480) ** 0.75))
+        od.line([(0, y), (W, y)], fill=(5, 10, 20, alpha))
+    for y in range(H - 130, H):
+        alpha = int(170 * ((y - (H - 130)) / 130))
+        od.line([(0, y), (W, y)], fill=(5, 10, 20, alpha))
     canvas = Image.alpha_composite(canvas, ov)
 
     d = ImageDraw.Draw(canvas)
     ml_font_path = find_malayalam_font()
     lat_font_path = find_latin_font()
 
-    # Vibrant outer frame
-    d.rectangle([8, 8, W - 9, H - 9], outline=(255, 214, 0, 255), width=14)
+    badge_text = (plan.photo_badge or theme["badge_ml"]).strip()
+    f_top_ml = ImageFont.truetype(ml_font_path, 76)
+    f_top_lat = ImageFont.truetype(lat_font_path, 76)
+    top_lines = wrap_mixed_text_px(d, badge_text, f_top_ml, f_top_lat, 960)[:1]
+    draw_mixed_centered_lines(d, W // 2, 118, top_lines, f_top_ml, f_top_lat, (255, 255, 255, 255), stroke_width=8)
 
-    # Top hook badge
-    badge_text = (plan.photo_badge_ml or theme["badge_ml"]).strip()
-    f_badge_ml = ImageFont.truetype(ml_font_path, 38)
-    f_badge_lat = ImageFont.truetype(lat_font_path, 38)
-    bw = min(840, int(measure_mixed_width(d, badge_text, f_badge_ml, f_badge_lat)) + 90)
-    bx0 = (W - bw) // 2
-    d.rounded_rectangle([bx0, 56, bx0 + bw, 136], radius=40, fill=(239, 68, 68, 255), outline=(255, 255, 255, 255), width=4)
-    draw_mixed_centered_lines(d, W // 2, 96, [badge_text], f_badge_ml, f_badge_lat, (255, 255, 255, 255))
+    f_hook_ml = ImageFont.truetype(ml_font_path, 56)
+    f_hook_lat = ImageFont.truetype(lat_font_path, 56)
+    hook_lines = wrap_mixed_text_px(d, plan.photo_hook_ml, f_hook_ml, f_hook_lat, 960)[:2]
+    draw_mixed_centered_lines(d, W // 2, 245, hook_lines, f_hook_ml, f_hook_lat, (255, 222, 33, 255), line_spacing=16, stroke_width=6)
 
-    # Bold Malayalam curiosity hook question in lower third
-    f_hook_ml = ImageFont.truetype(ml_font_path, 60)
-    f_hook_lat = ImageFont.truetype(lat_font_path, 60)
-    lines = wrap_mixed_text_px(d, plan.photo_hook_ml, f_hook_ml, f_hook_lat, 900)[:3]
-    hook_cy = int(H * 0.76)
-    draw_mixed_centered_lines(d, W // 2 + 4, hook_cy + 4, lines, f_hook_ml, f_hook_lat, (0, 0, 0, 235), line_spacing=20)
-    draw_mixed_centered_lines(d, W // 2, hook_cy, lines, f_hook_ml, f_hook_lat, (255, 235, 59, 255), line_spacing=20)
-
-    # Brand pill at bottom
-    f_brand = ImageFont.truetype(ml_font_path, 30)
-    d.rounded_rectangle([300, H - 118, W - 300, H - 56], radius=31, fill=(0, 180, 216, 240))
-    d.text((W // 2, H - 87), "ഡെയിലി ലോജിക് മലയാളം", font=f_brand, fill=(255, 255, 255, 255), anchor="mm")
+    f_brand = ImageFont.truetype(ml_font_path, 28)
+    d.text((W - 44, H - 46), "ഡെയിലി ലോജിക് മലയാളം", font=f_brand, fill=(0, 229, 255, 235), anchor="rm", stroke_width=3, stroke_fill=(0, 0, 0, 220))
 
     canvas.convert("RGB").save(out_jpg, quality=95)
 
