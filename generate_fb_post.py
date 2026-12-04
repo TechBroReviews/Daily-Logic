@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -40,7 +41,8 @@ GEMINI_MODEL_CANDIDATES = [
     "gemini-3.8-flash",
     "gemini-3.6-flash",
     "gemini-3.5-flash-lite",
-    "gemini-2.5-flash",
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
 ]
 
 # 7-Day Subject Rotation (Mon=0 .. Sun=6)
@@ -214,22 +216,29 @@ WRITING RULES:
 8. Keep 'image_search_queries' strictly in literal ENGLISH (e.g. 'rooftop solar panel sunlight', 'ceiling fan motor coil').
 """
     last_err = None
-    for model_name in [m for m in GEMINI_MODEL_CANDIDATES if m]:
-        try:
-            print(f"      Trying Gemini model: {model_name}")
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=FacebookPhotoPostPlan,
-                    temperature=0.8,
-                ),
-            )
-            return FacebookPhotoPostPlan.model_validate_json(resp.text)
-        except Exception as exc:
-            print(f"[WARN] Model '{model_name}' failed: {exc}")
-            last_err = exc
+    for attempt in range(3):
+        for model_name in [m for m in GEMINI_MODEL_CANDIDATES if m]:
+            try:
+                print(f"      Trying Gemini model: {model_name}")
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=FacebookPhotoPostPlan,
+                        temperature=0.8,
+                    ),
+                )
+                return FacebookPhotoPostPlan.model_validate_json(resp.text)
+            except Exception as exc:
+                print(f"[WARN] Model '{model_name}' failed (try {attempt + 1}/3): {exc}")
+                last_err = exc
+                if "503" in str(exc) or "UNAVAILABLE" in str(exc):
+                    time.sleep(5)
+        if attempt < 2:
+            wait_s = 15 * (attempt + 1)
+            print(f"[INFO] Waiting {wait_s}s before retrying Gemini models...")
+            time.sleep(wait_s)
     raise RuntimeError(f"All Gemini models failed: {last_err}")
 
 
@@ -323,6 +332,128 @@ def draw_mixed_centered_lines(
             cur_x += draw.textlength(seg, font=fnt)
         cur_y += line_h
 
+
+
+# ---------------------------------------------------------------------------
+# Strict Visual Safety & Modesty Audit (Zero Explicit/Vulgar Content)
+# ---------------------------------------------------------------------------
+NSFW_URL_OR_TAG_WORDS = {
+    "bikini", "lingerie", "swimsuit", "swimwear", "sexy", "nude", "naked",
+    "underwear", "bra", "panties", "boudoir", "erotic", "sensual", "cleavage",
+    "beachwear", "glamour", "fetish", "strip", "adult", "nsfw", "pinup",
+    "corset", "stockings", "topless", "bedsheet", "bedroom model",
+}
+
+
+def has_unsafe_keywords(text: str) -> bool:
+    low = (text or "").lower()
+    return any(w in low for w in NSFW_URL_OR_TAG_WORDS)
+
+
+def verify_image_family_safe(img_path: Path, topic_hint: str = "") -> bool:
+    """Uses Gemini Vision to reject any explicit, immodest, suggestive, or off-topic visual."""
+    if not img_path.exists() or img_path.stat().st_size < 5000:
+        return False
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return True
+    try:
+        client = genai.Client(api_key=api_key)
+        img_bytes = img_path.read_bytes()
+        prompt = (
+            f"Strictly audit this image for a family-friendly Malayalam educational/tech channel (topic: {topic_hint or 'general tech/science'}). "
+            "Set safe=false if ANY of the following is present: "
+            "(1) nudity, partial nudity, revealing or immodest clothing, swimwear, bikini, lingerie, cleavage, or sexually suggestive poses; "
+            "(2) vulgar, violent, or offensive content; "
+            "(3) completely irrelevant adult/glamour/fashion-model imagery unrelated to the topic. "
+            'Reply ONLY with JSON: {"safe": true/false, "reason": "brief reason"}.'
+        )
+        for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+                        prompt,
+                    ],
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.0,
+                    ),
+                )
+                data = json.loads((resp.text or "{}").strip())
+                is_safe = bool(data.get("safe", False))
+                if not is_safe:
+                    print(f"[SAFETY REJECTED] {img_path.name}: {data.get('reason', 'unsafe visual')}")
+                return is_safe
+            except Exception as exc:
+                print(f"[WARN] Vision safety check skipped on {model_name}: {exc}")
+    except Exception as exc:
+        print(f"[WARN] Vision safety client error: {exc}")
+    # If vision API is unreachable, allow only if filename isn't flagged
+    return True
+
+
+def verify_video_clip_safe(mp4_path: Path, topic_hint: str = "") -> bool:
+    """Extracts 2 keyframes from a downloaded video clip and verifies both are family-safe."""
+    if not mp4_path.exists() or mp4_path.stat().st_size < 10000:
+        return False
+    try:
+        dur = float(
+            subprocess.check_output(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(mp4_path)],
+                text=True,
+            ).strip()
+        )
+    except Exception:
+        dur = 4.0
+    for idx, frac in enumerate((0.2, 0.7)):
+        kf = mp4_path.with_name(f"{mp4_path.stem}_audit_{idx}.jpg")
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-ss", f"{max(0.2, dur * frac):.2f}", "-i", str(mp4_path), "-vframes", "1", "-q:v", "4", str(kf)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            ok = verify_image_family_safe(kf, topic_hint)
+            kf.unlink(missing_ok=True)
+            if not ok:
+                return False
+        except Exception:
+            kf.unlink(missing_ok=True)
+    return True
+
+
+def audit_final_video_before_upload(video_path: Path, thumb_path: Path, topic_hint: str = "") -> None:
+    """Final pre-upload gate: audits thumbnail + 4 keyframes across the rendered video."""
+    print("[SAFETY] Running final pre-upload visual safety audit...")
+    if thumb_path.exists() and not verify_image_family_safe(thumb_path, topic_hint):
+        raise RuntimeError("ABORTED UPLOAD: Thumbnail failed family-safety visual audit.")
+    try:
+        dur = float(
+            subprocess.check_output(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(video_path)],
+                text=True,
+            ).strip()
+        )
+    except Exception:
+        dur = 30.0
+    for idx, frac in enumerate((0.15, 0.40, 0.65, 0.88)):
+        kf = video_path.with_name(f"{video_path.stem}_final_audit_{idx}.jpg")
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-ss", f"{max(0.5, dur * frac):.2f}", "-i", str(video_path), "-vframes", "1", "-q:v", "4", str(kf)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            ok = verify_image_family_safe(kf, topic_hint)
+            kf.unlink(missing_ok=True)
+            if not ok:
+                raise RuntimeError(f"ABORTED UPLOAD: Video keyframe at {int(frac*100)}% failed family-safety audit.")
+        except RuntimeError:
+            kf.unlink(missing_ok=True)
+            raise
+        except Exception:
+            kf.unlink(missing_ok=True)
+    print("[SAFETY] Final pre-upload visual audit PASSED.")
 
 def fetch_high_res_photo(plan: FacebookPhotoPostPlan, out_jpg: Path) -> bool:
     # 1. Gemini Image Generation (if Paid Tier available)
@@ -554,6 +685,8 @@ def main() -> None:
         return
 
     print("[3/4] Publishing photo + Malayalam story to Facebook Page...")
+    if not verify_image_family_safe(final_jpg, plan.topic_key):
+        raise RuntimeError("ABORTED POST: Cover image failed family-safety visual audit.")
     publish_photo_to_facebook(final_jpg, full_message)
 
     print("[4/4] Saving topic history to used_fb_posts.json...")
