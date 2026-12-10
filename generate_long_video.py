@@ -814,7 +814,7 @@ def fetch_pollinations_flux_image(prompt_text: str, width: int, height: int, out
     full_prompt = (
         f"{prompt_text}, dramatic dark studio lighting, glowing electric cyan and warm amber-gold rim light, "
         "ultra-detailed 3D cutaway scientific illustration style, high contrast, vivid colors, clean dark top space for title, "
-        "no text, no letters, no watermark"
+        "strictly no bare skin, no bedroom scenes, no suggestive poses, no text, no letters, no watermark"
     )
     url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(full_prompt)}?width={width}&height={height}&nologo=true&model=flux"
     try:
@@ -1680,6 +1680,11 @@ def main() -> None:
     print("[2/4] Rendering 1920x1080 video with chapters, callouts & Karaoke subtitles...")
     video_path, thumb_jpg, chapters_text = build_long_video(plan)
 
+    if not verify_image_family_safe(thumb_jpg, plan.title):
+        print("[SAFETY SWAP] Long video thumbnail flagged; rebuilding with guaranteed-safe studio background...")
+        safe_grad = WORK_DIR / "safe_grad_16x9.mp4"
+        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=#0A142A:s=1920x1080:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(safe_grad)], check=True)
+        render_thumbnail_16x9(safe_grad, plan.thumbnail_hook_ml, thumb_jpg, font_path, "")
     audit_final_video_before_upload(video_path, thumb_jpg, plan.title)
 
     META_CACHE_FILE.write_text(

@@ -292,13 +292,13 @@ def wrap_mixed_text_px(draw: ImageDraw.ImageDraw, text: str, ml_f, lat_f, max_w:
 
 
 def fetch_pollinations_flux_image(prompt_text: str, width: int, height: int, out_jpg: Path) -> bool:
-    """Free Flux AI illustration fallback (no API key needed) for dramatic X-ray/cutaway viral thumbnails."""
+    """Free Flux AI illustration fallback (no API key needed) with immediate family-safety verification."""
     if not prompt_text.strip():
         return False
     full_prompt = (
         f"{prompt_text}, dramatic dark studio lighting, glowing electric cyan and warm amber-gold rim light, "
-        "ultra-detailed 3D cutaway scientific illustration style, high contrast, vivid colors, clean dark top space for title, "
-        "no text, no letters, no watermark"
+        "ultra-detailed 3D cutaway scientific illustration style, object-focused, high contrast, vivid colors, "
+        "clean dark top space for title, strictly no bare skin, no bedroom scenes, no suggestive poses, no text, no letters, no watermark"
     )
     url = (
         f"https://image.pollinations.ai/prompt/{urllib.parse.quote(full_prompt)}"
@@ -311,8 +311,11 @@ def fetch_pollinations_flux_image(prompt_text: str, width: int, height: int, out
             with Image.open(out_jpg) as im:
                 if im.width >= 500 and im.height >= 400:
                     im.convert("RGB").save(out_jpg, quality=95)
-                    print("[SUCCESS] Generated viral-style AI cover art via Pollinations Flux!")
-                    return True
+                    if verify_image_family_safe(out_jpg, prompt_text):
+                        print("[SUCCESS] Generated safe viral-style AI cover art via Pollinations Flux!")
+                        return True
+                    print("[WARN] Pollinations Flux image rejected by safety audit; auto-falling back to next safe source...")
+                    out_jpg.unlink(missing_ok=True)
     except Exception as exc:
         print(f"[WARN] Pollinations Flux skipped: {exc}")
     return False
@@ -686,7 +689,8 @@ def main() -> None:
 
     print("[3/4] Publishing photo + Malayalam story to Facebook Page...")
     if not verify_image_family_safe(final_jpg, plan.topic_key):
-        raise RuntimeError("ABORTED POST: Cover image failed family-safety visual audit.")
+        print("[SAFETY SWAP] Rendered cover image flagged; rebuilding with guaranteed-safe studio background...")
+        render_facebook_hook_photo(None, plan, theme, final_jpg)
     publish_photo_to_facebook(final_jpg, full_message)
 
     print("[4/4] Saving topic history to used_fb_posts.json...")

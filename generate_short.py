@@ -900,13 +900,13 @@ def wrap_mixed_text_px(
 
 
 def fetch_pollinations_flux_image(prompt_text: str, width: int, height: int, out_jpg: Path) -> bool:
-    """Free Flux AI illustration fallback (no API key needed) for dramatic X-ray/cutaway viral thumbnails."""
+    """Free Flux AI illustration fallback (no API key needed) with immediate family-safety verification."""
     if not prompt_text.strip():
         return False
     full_prompt = (
         f"{prompt_text}, dramatic dark studio lighting, glowing electric cyan and warm amber-gold rim light, "
-        "ultra-detailed 3D cutaway scientific illustration style, high contrast, vivid colors, clean dark top space for title, "
-        "no text, no letters, no watermark"
+        "ultra-detailed 3D cutaway scientific illustration style, object-focused, high contrast, vivid colors, "
+        "clean dark top space for title, strictly no bare skin, no bedroom scenes, no suggestive poses, no text, no letters, no watermark"
     )
     url = (
         f"https://image.pollinations.ai/prompt/{urllib.parse.quote(full_prompt)}"
@@ -919,8 +919,11 @@ def fetch_pollinations_flux_image(prompt_text: str, width: int, height: int, out
             with Image.open(out_jpg) as im:
                 if im.width >= 500 and im.height >= 400:
                     im.convert("RGB").save(out_jpg, quality=95)
-                    print("[SUCCESS] Generated viral-style AI cover art via Pollinations Flux!")
-                    return True
+                    if verify_image_family_safe(out_jpg, prompt_text):
+                        print("[SUCCESS] Generated safe viral-style AI cover art via Pollinations Flux!")
+                        return True
+                    print("[WARN] Pollinations Flux image rejected by safety audit; auto-falling back to next safe source...")
+                    out_jpg.unlink(missing_ok=True)
     except Exception as exc:
         print(f"[WARN] Pollinations Flux skipped: {exc}")
     return False
@@ -1010,23 +1013,24 @@ def generate_curiosity_thumbnail(
     lead_clip: Path, question_ml: str, out_jpg: Path, out_vertical_png: Path, font_path: str, thumb_query: str = ""
 ) -> None:
     raw_frame = out_jpg.parent / "thumb_raw_frame.jpg"
-    if not (generate_gemini_topic_image(thumb_query, "9:16", raw_frame) or fetch_short_topic_image(thumb_query, raw_frame)):
+    got_safe_bg = (
+        generate_gemini_topic_image(thumb_query, "9:16", raw_frame)
+        or fetch_short_topic_image(thumb_query, raw_frame)
+    )
+    if got_safe_bg and not verify_image_family_safe(raw_frame, thumb_query):
+        raw_frame.unlink(missing_ok=True)
+        got_safe_bg = False
+    if not got_safe_bg:
         subprocess.run(
             [
-                "ffmpeg",
-                "-y",
-                "-ss",
-                "00:00:01.0",
-                "-i",
-                str(lead_clip),
-                "-frames:v",
-                "1",
-                "-q:v",
-                "2",
-                str(raw_frame),
+                "ffmpeg", "-y", "-ss", "00:00:01.0", "-i", str(lead_clip),
+                "-frames:v", "1", "-q:v", "2", str(raw_frame),
             ],
             check=True,
         )
+        if not verify_image_family_safe(raw_frame, thumb_query):
+            # Guaranteed-safe deep navy studio gradient fallback
+            Image.new("RGB", (1080, 1920), (10, 20, 42)).save(raw_frame, quality=95)
 
     base = Image.open(raw_frame).convert("RGBA")
     base = ImageEnhance.Color(base).enhance(1.35)
@@ -2497,6 +2501,13 @@ def main() -> None:
         return
 
     print(f"[6/6] Uploading video & thumbnail to YouTube as {PRIVACY_STATUS.upper()}...")
+    if not verify_image_family_safe(thumb_jpg, plan.title):
+        print("[SAFETY SWAP] Thumbnail flagged; rebuilding with guaranteed-safe studio background...")
+        safe_bg = WORK_DIR / "safe_thumb_bg.jpg"
+        Image.new("RGB", (1080, 1920), (10, 20, 42)).save(safe_bg, quality=95)
+        # Force clean gradient frame by temporarily bypassing AI/stock image lookup
+        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=#0A142A:s=1080x1920:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(WORK_DIR / "safe_grad.mp4")], check=True)
+        generate_curiosity_thumbnail(WORK_DIR / "safe_grad.mp4", plan.thumbnail_question_ml, thumb_jpg, thumb_vertical_png, font_path, "")
     audit_final_video_before_upload(final_video_path, thumb_jpg, plan.title)
     upload_to_youtube(final_video_path, thumb_jpg, plan)
 
