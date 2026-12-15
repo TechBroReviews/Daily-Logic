@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tech Bro Reviews — Honest Tech Product Recommendations</title>
+<meta name="description" content="Honest tech reviews, trending Amazon India & Flipkart deals, smartphones, audio, wearables, laptops, and gadgets curated by Tech Bro Reviews.">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tech Bro Reviews — Honest Tech Product Recommendations">
+<meta property="og:description" content="Explore 240+ curated Amazon & Flipkart deals and latest YouTube tech reviews.">
+<meta property="og:image" content="https://tech-bro-reviews.pages.dev/images/hero-gadgets.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Tech Bro Reviews — Trending Deals" href="feed.xml">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Tech Bro Reviews",
+  "url": "https://tech-bro-reviews.pages.dev/",
+  "sameAs": [
+    "https://www.youtube.com/c/TechBroReviewsbyRishu",
+    "https://www.instagram.com/techbro_reviews",
+    "https://www.facebook.com/techbroreviews"
+  ]
+}
+</script>
+<link rel="icon" href="images/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#060913;
+  --bg2:#0b1020;
+  --card:#10172a;
+  --card-hover:#151f38;
+  --border:rgba(255,255,255,0.08);
+  --border-glow:rgba(99,102,241,0.45);
+  --text:#f8fafc;
+  --muted:#94a3b8;
+  --blue:#3b82f6;
+  --purple:#8b5cf6;
+  --pink:#ec4899;
+  --fk-blue:#2874f0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:'Inter',system-ui,-apple-system,sans-serif;
+  background:radial-gradient(ellipse 80% 50% at 70% -10%, rgba(139,92,246,0.18), transparent),
+             radial-gradient(ellipse 60% 40% at 15% 20%, rgba(59,130,246,0.12), transparent),
+             var(--bg);
+  color:var(--text);
+  line-height:1.5;
+  overflow-x:hidden;
+}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;color:inherit}
+.container{max-width:1280px;margin:0 auto;padding:0 20px}
+
+header{
+  position:sticky;top:0;z-index:50;
+  background:rgba(6,9,19,0.88);
+  backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+}
+.nav-row{display:flex;align-items:center;justify-content:space-between;gap:16px;height:66px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.05rem}
+.brand img{width:38px;height:38px;border-radius:10px;object-fit:cover}
+.brand span{background:linear-gradient(90deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.nav-links{display:flex;align-items:center;gap:22px;font-size:0.9rem;color:var(--muted);font-weight:600}
+.nav-links a:hover,.nav-links a.active{color:var(--text)}
+.nav-actions{display:flex;align-items:center;gap:10px}
+.search-box{
+  display:flex;align-items:center;gap:8px;
+  background:rgba(255,255,255,0.05);border:1px solid var(--border);
+  border-radius:999px;padding:6px 14px;
+}
+.search-box input{background:transparent;border:none;outline:none;color:var(--text);font-size:0.85rem;width:170px}
+.btn-follow{
+  padding:8px 16px;border-radius:10px;font-size:0.85rem;font-weight:600;
+  background:rgba(255,255,255,0.06);border:1px solid var(--border);transition:.2s;
+}
+.btn-follow:hover{border-color:var(--purple);background:rgba(139,92,246,0.16)}
+
+.social-strip{border-bottom:1px solid var(--border);background:rgba(11,16,32,0.75);font-size:0.8rem;color:var(--muted)}
+.social-strip .container{display:flex;align-items:center;justify-content:center;gap:26px;flex-wrap:wrap;padding:8px 20px}
+.social-pill{display:inline-flex;align-items:center;gap:7px;transition:.2s}
+.social-pill:hover{color:var(--text)}
+
+.hero{padding:34px 0 24px}
+.hero-grid{display:grid;grid-template-columns:1.2fr 0.8fr;gap:32px;align-items:center}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;padding:5px 13px;border-radius:999px;
+  background:rgba(59,130,246,0.12);border:1px solid rgba(96,165,250,0.3);
+  color:#93c5fd;font-size:0.74rem;font-weight:700;letter-spacing:0.08em;margin-bottom:12px;
+}
+.hero h1{font-size:clamp(2.1rem,4.3vw,3.25rem);font-weight:900;line-height:1.08;letter-spacing:-0.03em;margin-bottom:12px}
+.grad-title{background:linear-gradient(90deg,#60a5fa 0%,#a78bfa 55%,#f472b6 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{color:var(--muted);font-size:0.96rem;max-width:520px;margin-bottom:18px}
+.hero-btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn-primary{
+  display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:12px;
+  font-weight:700;font-size:0.92rem;background:linear-gradient(90deg,#3b82f6,#8b5cf6);color:#fff;
+  box-shadow:0 8px 26px rgba(99,102,241,0.35);transition:.2s;
+}
+.btn-primary:hover{transform:translateY(-2px)}
+.btn-secondary{
+  display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:12px;
+  font-weight:600;font-size:0.92rem;background:rgba(255,255,255,0.05);border:1px solid var(--border);transition:.2s;
+}
+.hero-visual{display:flex;justify-content:center}
+.hero-visual img{width:100%;max-width:370px;border-radius:24px;border:1px solid rgba(139,92,246,0.3);box-shadow:0 0 70px rgba(139,92,246,0.22)}
+
+.quick-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:rgba(16,23,42,0.85);border:1px solid var(--border);border-radius:16px;
+  padding:12px 18px;margin-bottom:22px;
+}
+.quick-tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.q-tab{
+  padding:8px 16px;border-radius:10px;font-size:0.86rem;font-weight:700;
+  background:rgba(255,255,255,0.05);border:1px solid var(--border);transition:.2s;
+}
+.q-tab:hover,.q-tab.active{background:linear-gradient(90deg,#3b82f6,#8b5cf6);border-color:transparent;color:#fff}
+
+.store-layout{display:grid;grid-template-columns:265px 1fr;gap:24px;align-items:start}
+.sidebar{
+  position:sticky;top:84px;
+  background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px;
+}
+.side-title{font-size:0.95rem;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.cat-list{display:flex;flex-direction:column;gap:6px}
+.cat-btn{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 12px;border-radius:11px;border:1px solid transparent;
+  background:transparent;text-align:left;font-size:0.85rem;font-weight:600;color:var(--muted);transition:.18s;
+}
+.cat-btn:hover{background:rgba(255,255,255,0.05);color:var(--text)}
+.cat-btn.active{
+  background:linear-gradient(90deg,rgba(59,130,246,0.2),rgba(139,92,246,0.2));
+  border-color:rgba(99,102,241,0.45);color:#fff;
+}
+.cat-btn-left{display:flex;align-items:center;gap:9px;min-width:0}
+.cat-mini-img{width:24px;height:24px;border-radius:6px;object-fit:cover;flex-shrink:0}
+.cat-badge{font-size:0.74rem;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.07);color:var(--muted)}
+.cat-btn.active .cat-badge{background:rgba(99,102,241,0.35);color:#fff}
+
+.toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 16px;margin-bottom:12px;
+}
+.toolbar h2{font-size:1.1rem;font-weight:800}
+.sort-select{
+  background:#0a0f1d;color:var(--text);border:1px solid var(--border);
+  border-radius:9px;padding:7px 12px;font-size:0.84rem;font-weight:600;outline:none;
+}
+
+.filter-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.f-pill{
+  padding:6px 13px;border-radius:999px;font-size:0.78rem;font-weight:700;
+  background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--muted);transition:.18s;
+}
+.f-pill:hover{color:var(--text);border-color:rgba(255,255,255,0.25)}
+.f-pill.active{background:linear-gradient(90deg,#ef4444,#ec4899);border-color:transparent;color:#fff}
+
+.prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:15px}
+.prod-card{
+  background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;
+  display:flex;flex-direction:column;transition:.2s;
+}
+.prod-card:hover{background:var(--card-hover);border-color:rgba(99,102,241,0.45);transform:translateY(-3px)}
+.prod-thumb{
+  height:175px;border-radius:12px;background:#ffffff;margin-bottom:11px;padding:10px;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;
+}
+.prod-thumb img{width:100%;height:100%;object-fit:contain}
+.badge-pill{
+  position:absolute;top:8px;left:8px;padding:3px 9px;border-radius:999px;
+  font-size:0.66rem;font-weight:800;background:linear-gradient(90deg,#ef4444,#ec4899);color:#fff;
+}
+.prod-title{font-size:0.93rem;font-weight:700;margin-bottom:4px;line-height:1.3}
+.prod-rating{font-size:0.77rem;color:#fbbf24;margin-bottom:5px}
+.prod-desc{font-size:0.78rem;color:var(--muted);margin-bottom:10px;flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.price-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.price-now{font-size:1.05rem;font-weight:800;color:#fff}
+.disc-tag{padding:2px 7px;border-radius:6px;font-size:0.7rem;font-weight:700;background:rgba(236,72,153,0.2);color:#f472b6}
+.price-mrp{font-size:0.78rem;color:var(--muted);text-decoration:line-through}
+.buy-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn-amz{
+  display:inline-flex;align-items:center;justify-content:center;padding:8px 10px;border-radius:9px;
+  font-size:0.78rem;font-weight:700;background:linear-gradient(90deg,#6366f1,#8b5cf6);color:#fff;
+}
+.btn-fk{
+  display:inline-flex;align-items:center;justify-content:center;padding:8px 10px;border-radius:9px;
+  font-size:0.78rem;font-weight:700;background:#1e293b;border:1px solid rgba(59,130,246,0.45);color:#fff;
+}
+.btn-fk:hover{background:var(--fk-blue)}
+.btn-watch{
+  margin-top:8px;display:inline-flex;align-items:center;justify-content:center;padding:7px 10px;border-radius:9px;
+  font-size:0.77rem;font-weight:600;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;
+}
+
+.section{padding:36px 0 12px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.sec-title{font-size:1.25rem;font-weight:800;display:flex;align-items:center;gap:10px}
+.sec-sub{font-size:0.85rem;color:var(--muted);margin-top:3px}
+.view-all{padding:8px 14px;border-radius:10px;font-size:0.82rem;font-weight:600;background:rgba(255,255,255,0.05);border:1px solid var(--border)}
+
+.video-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.video-card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;transition:.2s}
+.video-card:hover{border-color:rgba(239,68,68,0.45);transform:translateY(-3px)}
+.vid-thumb{position:relative;aspect-ratio:16/9;background:#0a0f1d;overflow:hidden}
+.vid-thumb img{width:100%;height:100%;object-fit:cover}
+.yt-badge{position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:6px;background:#dc2626;color:#fff;font-size:0.7rem;font-weight:800}
+.vid-body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.vid-title{font-size:0.9rem;font-weight:700;line-height:1.38}
+.vid-meta{font-size:0.75rem;color:var(--muted)}
+.vid-links{display:flex;gap:8px;margin-top:auto;padding-top:6px}
+
+.trust-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;padding:24px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-top:32px}
+.trust-item{background:rgba(16,23,42,0.55);border:1px solid var(--border);border-radius:14px;padding:14px 16px}
+.trust-item strong{display:block;font-size:0.9rem;margin-bottom:3px}
+.trust-item span{font-size:0.78rem;color:var(--muted)}
+footer{padding:24px 0 34px;color:var(--muted);font-size:0.82rem}
+.foot-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px}
+.foot-links{display:flex;flex-wrap:wrap;gap:16px}
+
+@media(max-width:940px){
+  html,body,main,.container{max-width:100%;overflow-x:hidden}
+  .hero-grid,.store-layout{grid-template-columns:minmax(0,1fr)}
+  .store-layout > *,.hero-grid > *{min-width:0;max-width:100%}
+  .sidebar{position:static;width:100%;max-width:100%;padding:12px}
+  .cat-list{flex-direction:row;flex-wrap:wrap;gap:6px;width:100%}
+  .cat-btn{width:auto;white-space:nowrap;padding:7px 10px;font-size:0.8rem}
+  .nav-links{display:none}
+}
+@media(max-width:640px){
+  .container{padding:0 14px}
+  .nav-row{gap:8px;height:60px}
+  .brand{font-size:0.9rem;gap:7px;flex-shrink:0}
+  .brand img{width:30px;height:30px}
+  .search-box{padding:5px 10px;flex:1;min-width:0;max-width:160px}
+  .search-box input{width:100%;min-width:0;font-size:0.8rem}
+  .btn-follow{padding:7px 10px;font-size:0.76rem;white-space:nowrap;flex-shrink:0}
+  .social-strip .container{gap:10px 16px;padding:8px 14px;font-size:0.76rem}
+  .hero{padding:22px 0 18px}
+  .hero h1{font-size:1.95rem}
+  .hero-btns a{flex:1;justify-content:center;min-width:140px;padding:11px 14px;font-size:0.86rem}
+  .quick-bar{padding:10px 12px}
+  .q-tab{padding:7px 12px;font-size:0.78rem}
+  .toolbar{padding:10px 12px}
+  .sort-select{width:100%}
+  .prod-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .prod-card{padding:10px;min-width:0}
+  .prod-thumb{height:132px;padding:6px}
+  .prod-title{font-size:0.83rem}
+  .buy-btns{grid-template-columns:1fr;gap:6px}
+  .video-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+  .trust-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .trust-item{padding:12px}
+  .foot-row{flex-direction:column;text-align:center;gap:10px}
+  .foot-links{justify-content:center;gap:12px}
+}
+@media(max-width:380px){
+  .prod-grid,.trust-grid{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav-row">
+    <a class="brand" href="index.html">
+      <img src="images/logo.png" alt="Tech Bro Reviews">
+      <div><strong>TECH BRO</strong> <span>REVIEWS</span></div>
+    </a>
+    <nav class="nav-links">
+      <a class="active" href="index.html">Home</a>
+      <a href="#storefront">Shop by Category</a>
+      <a href="#video-picks">Featured &amp; Reviews</a>
+      <a href="#videos">Latest Videos</a>
+      <a href="pages/about.html">About</a>
+    </nav>
+    <div class="nav-actions">
+      <div class="search-box">
+        <span>🔍</span>
+        <input id="searchInput" type="search" placeholder="Search 240+ products...">
+      </div>
+      <a class="btn-follow" href="https://www.youtube.com/c/TechBroReviewsbyRishu" target="_blank" rel="noopener">⭐ Subscribe</a>
+    </div>
+  </div>
+</header>
+
+<div class="social-strip">
+  <div class="container">
+    <span>FOLLOW &amp; CONNECT:</span>
+    <a class="social-pill" href="https://www.youtube.com/c/TechBroReviewsbyRishu" target="_blank" rel="noopener"><span style="color:#ef4444">▶</span> YouTube</a>
+    <a class="social-pill" href="https://www.instagram.com/techbro_reviews" target="_blank" rel="noopener"><span style="color:#ec4899">◎</span> Instagram</a>
+    <a class="social-pill" href="https://www.facebook.com/techbroreviews" target="_blank" rel="noopener"><span style="color:#3b82f6">f</span> Facebook</a>
+    <a class="social-pill" href="pages/contact.html">🤝 Collaborations</a>
+  </div>
+</div>
+
+<main class="container">
+  <section class="hero">
+    <div class="hero-grid">
+      <div>
+        <div class="eyebrow">HONEST REVIEWS. SMARTER CHOICES.</div>
+        <h1>Tech Reviews <br><span class="grad-title">You Can Trust</span></h1>
+        <p>Pick any category on the left to explore 30+ curated Amazon &amp; Flipkart deals from budget to flagship, or jump straight to our latest YouTube reviews.</p>
+        <div class="hero-btns">
+          <a class="btn-primary" href="#storefront">🧩 Shop by Category</a>
+          <a class="btn-secondary" href="#videos">▶ Latest Videos</a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <img src="images/hero-gadgets.png" alt="Tech Bro Reviews Showcase">
+      </div>
+    </div>
+  </section>
+
+  <div class="quick-bar">
+    <div class="quick-tabs">
+      <a class="q-tab active" href="#storefront" onclick="selectCategory('Featured')">⚡ Trending Highlights</a>
+      <a class="q-tab" href="#video-picks">🎬 Featured &amp; Reviews</a>
+      <a class="q-tab" href="#videos">▶ Latest Videos</a>
+    </div>
+    <div style="font-size:0.82rem;color:var(--muted)">240+ Verified Deals • Lowest to Highest Price</div>
+  </div>
+
+  <section id="storefront" class="store-layout">
+    <aside class="sidebar">
+      <div class="side-title">🧩 Shop by Category</div>
+      <div class="cat-list" id="catSidebar"></div>
+    </aside>
+
+    <div>
+      <div class="toolbar">
+        <div>
+          <h2 id="catalogHeading">⚡ Top Trending Highlights</h2>
+          <div style="font-size:0.78rem;color:var(--muted)" id="catalogCount">Loading...</div>
+        </div>
+        <select id="sortSelect" class="sort-select" aria-label="Sort products">
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="best_first">Best Selling &amp; Hot Picks</option>
+          <option value="rating">Top Rated</option>
+        </select>
+      </div>
+
+      <div class="filter-pills" id="filterPills"></div>
+      <div class="prod-grid" id="storeGrid"></div>
+    </div>
+  </section>
+
+  <section class="section" id="video-picks">
+    <div class="sec-head">
+      <div>
+        <div class="sec-title">🎬 Featured &amp; Reviews</div>
+        <div class="sec-sub">Products personally tested &amp; reviewed on Tech Bro Reviews</div>
+      </div>
+      <a class="view-all" href="#videos">Jump to Videos ↓</a>
+    </div>
+    <div class="prod-grid" id="videoProductsGrid"></div>
+  </section>
+
+  <section class="section" id="videos">
+    <div class="sec-head">
+      <div>
+        <div class="sec-title">▶ Latest Videos</div>
+        <div class="sec-sub">Automatically synced from Tech Bro Reviews on YouTube</div>
+      </div>
+      <a class="view-all" href="https://www.youtube.com/c/TechBroReviewsbyRishu" target="_blank" rel="noopener">Open YouTube →</a>
+    </div>
+    <div class="video-grid" id="videosGrid"></div>
+  </section>
+
+  <div class="trust-grid">
+    <div class="trust-item"><strong>🛡️ Honest &amp; Unbiased Reviews</strong><span>Real-world opinions, zero paid hype.</span></div>
+    <div class="trust-item"><strong>🧪 Hands-On Testing</strong><span>Practical pros, cons, and daily usage verdicts.</span></div>
+    <div class="trust-item"><strong>💎 Best Recommendations</strong><span>Top picks across every budget segment.</span></div>
+    <div class="trust-item"><strong>✅ Buy With Confidence</strong><span>Verified Amazon &amp; Flipkart affiliate links.</span></div>
+  </div>
+</main>
+
+<footer>
+  <div class="container foot-row">
+    <div>© 2026 Tech Bro Reviews. All rights reserved.</div>
+    <div class="foot-links">
+      <a href="pages/affiliate-disclosure.html">Affiliate Disclosure</a>
+      <a href="pages/privacy.html">Privacy Policy</a>
+      <a href="pages/terms.html">Terms</a>
+      <a href="pages/disclaimer.html">Disclaimer</a>
+      <a href="pages/contact.html">Contact</a>
+      <a href="admin.html">⚙️ Admin</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const AMAZON_TAG = "techbroreview-21";
+const FLIPKART_AFFID = "inf_dd0423fe-569b-4b29-9c0e-59586261b1e2";
+
+const CAT_IMAGE = {
+  "Smartphones": "images/cat-smartphones.png",
+  "Audio": "images/cat-audio.png",
+  "Wearables": "images/cat-wearables.png",
+  "Laptops & Computers": "images/cat-laptops.png",
+  "Home Gadgets": "images/cat-home.png",
+  "Gadgets & Accessories": "images/cat-accessories.png",
+  "Electronics": "images/cat-electronics.png",
+  "Automobiles": "images/cat-automobiles.png"
+};
+
+function affUrl(url, store) {
+  if (!url) return "";
+  try {
+    const u = new URL(url);
+    if (store === "amazon" && u.hostname.includes("amazon.")) u.searchParams.set("tag", AMAZON_TAG);
+    if (store === "flipkart" && u.hostname.includes("flipkart.")) u.searchParams.set("affid", FLIPKART_AFFID);
+    return u.toString();
+  } catch (e) { return url; }
+}
+
+function parsePrice(p) {
+  if (p.priceNum) return p.priceNum;
+  const num = parseInt(String(p.price || "").replace(/[^0-9]/g, ""), 10);
+  return isNaN(num) ? 0 : num;
+}
+
+function productImg(p) {
+  const fallback = CAT_IMAGE[p.category] || "images/hero-gadgets.png";
+  const src = p.imageUrl ? p.imageUrl : fallback;
+  return `<img src="${src}" alt="${p.name}" loading="lazy" onerror="this.onerror=null;this.src='${fallback}'">`;
+}
+
+function renderCard(p) {
+  const amz = affUrl(p.purchaseOptions?.amazon, "amazon");
+  const fk = affUrl(p.purchaseOptions?.flipkart, "flipkart");
+  const yt = p.videos?.youtube || "";
+  return `
+    <article class="prod-card">
+      <div class="prod-thumb">
+        ${p.badge ? `<span class="badge-pill">${p.badge}</span>` : ""}
+        ${productImg(p)}
+      </div>
+      <div class="prod-title">${p.name}</div>
+      <div class="prod-rating">★ ${p.rating || "4.6"} <span style="color:var(--muted)">(${p.reviewsCount || "100+"})</span></div>
+      <p class="prod-desc">${p.description || ""}</p>
+      <div class="price-row">
+        <span class="price-now">${p.price || ""}</span>
+        ${p.discount ? `<span class="disc-tag">${p.discount}</span>` : ""}
+        ${p.mrp ? `<span class="price-mrp">${p.mrp}</span>` : ""}
+      </div>
+      <div class="buy-btns">
+        ${amz ? `<a class="btn-amz" href="${amz}" target="_blank" rel="noopener sponsored">Amazon</a>` : ""}
+        ${fk ? `<a class="btn-fk" href="${fk}" target="_blank" rel="noopener sponsored">Flipkart</a>` : ""}
+      </div>
+      ${yt ? `<a class="btn-watch" href="${yt}" target="_blank" rel="noopener">▶ Watch Review</a>` : ""}
+    </article>`;
+}
+
+let ALL_PRODUCTS = [];
+let ALL_VIDEOS = [];
+let selectedCategory = "Featured";
+let selectedTag = "ALL";
+
+function renderSidebar() {
+  const counts = {};
+  ALL_PRODUCTS.forEach(p => { counts[p.category] = (counts[p.category] || 0) + 1; });
+  const featCount = ALL_PRODUCTS.filter(p => p.featured).length;
+  const items = ["Featured", ...Object.keys(CAT_IMAGE).filter(c => counts[c])];
+
+  document.getElementById("catSidebar").innerHTML = items.map(cat => {
+    const active = selectedCategory === cat ? "active" : "";
+    const thumb = cat === "Featured" ? "images/hero-gadgets.png" : (CAT_IMAGE[cat] || "images/hero-gadgets.png");
+    const label = cat === "Featured" ? "Trending Highlights" : cat;
+    const cnt = cat === "Featured" ? featCount : (counts[cat] || 0);
+    return `
+      <button class="cat-btn ${active}" onclick="selectCategory('${cat.replace(/'/g, "\'")}')">
+        <span class="cat-btn-left">
+          <img class="cat-mini-img" src="${thumb}" alt="">
+          <span>${label}</span>
+        </span>
+        <span class="cat-badge">${cnt}</span>
+      </button>`;
+  }).join("");
+}
+
+function selectCategory(cat) {
+  selectedCategory = cat;
+  selectedTag = "ALL";
+  document.getElementById("sortSelect").value = cat === "Featured" ? "best_first" : "price_asc";
+  renderSidebar();
+  renderFilterPills();
+  renderStore();
+}
+
+function selectTag(tag) {
+  selectedTag = tag;
+  renderFilterPills();
+  renderStore();
+}
+
+function renderFilterPills() {
+  const tags = [
+    { id: "ALL", label: "All Items" },
+    { id: "BEST SELLER", label: "🔥 Best Selling" },
+    { id: "HOT PICK", label: "⚡ Hot Pick" },
+    { id: "BUDGET PICK", label: "💰 Budget Pick" },
+    { id: "TOP RATED", label: "⭐ Top Rated" }
+  ];
+  document.getElementById("filterPills").innerHTML = tags.map(t => `
+    <button class="f-pill ${selectedTag === t.id ? "active" : ""}" onclick="selectTag('${t.id}')">${t.label}</button>
+  `).join("");
+}
+
+function renderStore() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const sort = document.getElementById("sortSelect").value;
+
+  let list = ALL_PRODUCTS.filter(p => {
+    if (q) {
+      return (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q);
+    }
+    const catOk = selectedCategory === "Featured" ? p.featured : p.category === selectedCategory;
+    const tagOk = selectedTag === "ALL" || p.badge === selectedTag;
+    return catOk && tagOk;
+  });
+
+  if (sort === "price_asc") {
+    list.sort((a, b) => parsePrice(a) - parsePrice(b));
+  } else if (sort === "price_desc") {
+    list.sort((a, b) => parsePrice(b) - parsePrice(a));
+  } else if (sort === "best_first") {
+    const rank = { "BEST SELLER": 4, "HOT PICK": 3, "TOP RATED": 2, "VIDEO REVIEW": 2 };
+    list.sort((a, b) => (rank[b.badge] || 0) - (rank[a.badge] || 0) || parsePrice(a) - parsePrice(b));
+  } else if (sort === "rating") {
+    list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  }
+
+  document.getElementById("catalogHeading").textContent = q
+    ? `🔍 Search Results for "${q}"`
+    : (selectedCategory === "Featured" ? "⚡ Top Trending Highlights (Select a Category on Left for All 30+)" : `📦 ${selectedCategory}`);
+  document.getElementById("catalogCount").textContent = `Showing ${list.length} products`;
+  document.getElementById("storeGrid").innerHTML = list.map(renderCard).join("") || `<p style="color:var(--muted)">No matching products found.</p>`;
+}
+
+function renderVideoSections() {
+  const videoPicks = ALL_PRODUCTS.filter(p => p.section === "video_pick" || (p.videos && p.videos.youtube));
+  document.getElementById("videoProductsGrid").innerHTML = videoPicks.map(renderCard).join("");
+
+  const prodMap = Object.fromEntries(ALL_PRODUCTS.map(p => [p.id, p]));
+  document.getElementById("videosGrid").innerHTML = ALL_VIDEOS.map(v => {
+    const linked = v.productId ? prodMap[v.productId] : null;
+    const amz = linked ? affUrl(linked.purchaseOptions?.amazon, "amazon") : "";
+    const fk = linked ? affUrl(linked.purchaseOptions?.flipkart, "flipkart") : "";
+    return `
+      <article class="video-card">
+        <a class="vid-thumb" href="${v.videoUrl}" target="_blank" rel="noopener">
+          <span class="yt-badge">▶ YOUTUBE</span>
+          <img src="${v.thumbnailUrl}" alt="${v.title}" loading="lazy">
+        </a>
+        <div class="vid-body">
+          <a class="vid-title" href="${v.videoUrl}" target="_blank" rel="noopener">${v.title}</a>
+          <div class="vid-meta">${v.meta || "Tech Bro Reviews"}</div>
+          ${(amz || fk) ? `<div class="vid-links">
+            ${amz ? `<a class="btn-amz" style="padding:6px 10px;font-size:0.75rem" href="${amz}" target="_blank" rel="noopener sponsored">Buy on Amazon</a>` : ""}
+            ${fk ? `<a class="btn-fk" style="padding:6px 10px;font-size:0.75rem" href="${fk}" target="_blank" rel="noopener sponsored">Flipkart</a>` : ""}
+          </div>` : ""}
+        </div>
+      </article>`;
+  }).join("");
+}
+
+async function init() {
+  try {
+    const [pRes, vRes] = await Promise.all([
+      fetch("data/products.json?v=" + Date.now()),
+      fetch("data/videos.json?v=" + Date.now())
+    ]);
+    ALL_PRODUCTS = (pRes.ok ? await pRes.json() : []).filter(p => p.status !== "out_of_stock");
+    ALL_VIDEOS = vRes.ok ? await vRes.json() : [];
+  } catch (e) { console.error(e); }
+  document.getElementById("sortSelect").value = "best_first";
+  renderSidebar();
+  renderFilterPills();
+  renderStore();
+  renderVideoSections();
+  document.getElementById("searchInput").addEventListener("input", renderStore);
+  document.getElementById("sortSelect").addEventListener("change", renderStore);
+}
+init();
+</script>
+</body>
+</html>
