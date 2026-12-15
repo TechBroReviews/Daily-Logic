@@ -804,7 +804,7 @@ def download_stock_clips(queries: List[str], out_dir: Path) -> List[Path]:
                 except Exception as exc:
                     print(f"[WARN] Photo zoom fallback failed for '{query}': {exc}")
 
-        if got_clip:
+        if got_clip and clip_path.exists() and clip_path.stat().st_size > 10000:
             downloaded_clips.append(clip_path)
 
     if not downloaded_clips:
@@ -1781,6 +1781,16 @@ def assemble_short_video(
     normalized_clips: List[Path] = []
     for idx, clip in enumerate(clips):
         norm_path = work_dir / f"norm_{idx}.mp4"
+        if not clip.exists() or clip.stat().st_size < 10000:
+            print(f"[WARN] Missing or empty clip {clip}; generating safe gradient fallback.")
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-f", "lavfi",
+                    "-i", "color=c=#132238:s=1080x1920:r=30:d=15",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip),
+                ],
+                check=True,
+            )
         if clip.name.startswith("dyn_photo_"):
             subprocess.run(
                 ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(clip), "-t", f"{segment_duration:.2f}", "-vf", "setsar=1,fps=30,format=yuv420p", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", str(norm_path)],
