@@ -471,8 +471,10 @@ def render_fb_post_card(plan: TechBroFBPostPlan, raw_bg: Path, out_jpg: Path) ->
 # Facebook Photo Publisher (Auto-Resolves Page Access Token)
 # ---------------------------------------------------------------------------
 def publish_fb_photo(image_path: Path, caption: str) -> None:
-    raw_token = os.environ["META_ACCESS_TOKEN"].strip()
-    page_id = os.environ["FB_PAGE_ID"].strip()
+    raw_token = (os.getenv("TECHBRO_META_ACCESS_TOKEN") or os.getenv("META_ACCESS_TOKEN") or "").strip()
+    page_id = (os.getenv("TECHBRO_FB_PAGE_ID") or os.getenv("FB_PAGE_ID") or "").strip()
+    if not raw_token or not page_id:
+        raise RuntimeError("Missing TECHBRO_META_ACCESS_TOKEN/META_ACCESS_TOKEN or TECHBRO_FB_PAGE_ID/FB_PAGE_ID.")
     token = raw_token
     try:
         pt = requests.get(
