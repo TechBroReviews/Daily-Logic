@@ -1,6 +1,11 @@
 name: Daily Logic Malayalam Long Videos (Tue/Thu/Sun 8:30 PM IST)
 
 on:
+  schedule:
+    # 13:53 UTC = 7:23 PM IST (Sun, Tue, Thu) -> Build 8-10 min video & upload YT (publishAt 8:30 PM IST)
+    - cron: "53 13 * * 0,2,4"
+    # 15:03 UTC = 8:33 PM IST (Sun, Tue, Thu) -> Publish to Facebook Page Videos
+    - cron: "03 15 * * 0,2,4"
   workflow_dispatch:
     inputs:
       action_mode:
@@ -28,9 +33,9 @@ permissions:
 
 jobs:
   build-long-video-730pm:
-    if: github.event.inputs.action_mode == 'full_730pm_build'
+    if: github.event.schedule == '53 13 * * 0,2,4' || github.event.inputs.action_mode == 'full_730pm_build'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -90,7 +95,7 @@ jobs:
           fi
 
   publish-facebook-long-830pm:
-    if: github.event.inputs.action_mode == 'publish_fb_now'
+    if: github.event.schedule == '03 15 * * 0,2,4' || github.event.inputs.action_mode == 'publish_fb_now'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
