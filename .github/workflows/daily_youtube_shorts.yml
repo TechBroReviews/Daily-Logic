@@ -21,7 +21,7 @@ jobs:
   build-youtube-6pm:
     if: github.event.inputs.action_mode == 'full_6pm_build'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -83,7 +83,7 @@ jobs:
   publish-instagram-reel-7pm:
     if: github.event.inputs.action_mode == 'publish_ig_now'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -138,7 +138,7 @@ jobs:
   publish-facebook-reel-8pm:
     if: github.event.inputs.action_mode == 'publish_fb_now'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
