@@ -167,8 +167,9 @@ def load_used_topics() -> List[str]:
 
 
 def save_used_topic(topic_id: str, used: List[str]) -> None:
-    used.append(topic_id)
-    HISTORY_FILE.write_text(json.dumps(used[-500:], indent=2), encoding="utf-8")
+    if topic_id and topic_id not in used:
+        used.append(topic_id)
+    HISTORY_FILE.write_text(json.dumps(used[-500:], ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def fetch_daily_topic() -> dict:
@@ -236,7 +237,11 @@ def fetch_daily_topic() -> dict:
 # ---------------------------------------------------------------------------
 # Step 2: Generate Unique, Natural Conversational Malayalam Script
 # ---------------------------------------------------------------------------
-def generate_script_plan(topic_title: str, topic_link: str) -> ShortScriptPlan:
+def generate_script_plan(
+    topic_title: str,
+    topic_link: str,
+    used_topics: Optional[List[str]] = None,
+) -> ShortScriptPlan:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
@@ -244,12 +249,15 @@ def generate_script_plan(topic_title: str, topic_link: str) -> ShortScriptPlan:
         )
     client = genai.Client(api_key=api_key)
 
+    recent_used = [t for t in (used_topics or []) if not str(t).startswith("Everyday Curiosity & Fact Check")][-40:]
+
     prompt = f"""
 You are the host of "Daily Logic Malayalam", a warm, curious Kerala storyteller explaining fascinating everyday facts—ranging from daily-use items, food, human body, nature, animals, vehicles, electronics, gadgets, and trending curiosities to common myths.
 Trending Topic Inspiration: {topic_title}
 Reference: {topic_link}
 
 CRITICAL RULES FOR UNIQUENESS & HUMAN TONE:
+0. NEVER repeat any of these previously covered topics or closely related concepts/themes (if the inspiration above is generic or similar to one of these, pick a completely fresh everyday curiosity topic instead): {recent_used}
 1. NEVER copy anyone else's script. Take ONLY the core curiosity and write a 100% original, engaging Malayalam story with relatable daily-life examples.
 2. SOUND LIKE A REAL PERSON TALKING, NOT A ROBOT OR TEXTBOOK:
    - Write in warm, natural spoken Kerala Malayalam (e.g., "നമ്മൾ എപ്പോഴെങ്കിലും ആലോചിച്ചിട്ടുണ്ടോ?", "ശരിക്കും ഇതിനു പിന്നിൽ ഒരു രസകരമായ കാര്യമുണ്ട്...", "പലരും വിചാരിക്കുന്നത്...").
@@ -1268,7 +1276,7 @@ def synthesize_sfx_pop(out_wav: Path, duration_sec: float = 0.16, sample_rate: i
         wf.setframerate(sample_rate)
         buf = bytearray()
         for i in range(total_samples):
-            t = i / sample_rate
+            t = i / total_samples
             p = i / total_samples
             freq = 480.0 + 420.0 * (1.0 - p)
             env = math.exp(-18.0 * t) * math.sin(math.pi * min(1.0, p * 4.0))
@@ -2467,7 +2475,8 @@ def main() -> None:
     print(f"      Selected topic: {topic_info['title']}")
 
     print("[2/7] Writing unique, human-tone Malayalam script with Gemini...")
-    plan = generate_script_plan(topic_info["title"], topic_info["link"])
+    used_list = topic_info.get("used_list") or load_used_topics()
+    plan = generate_script_plan(topic_info["title"], topic_info["link"], used_list)
     print(f"      Title: {plan.title}")
     print(f"      Thumbnail Hook: {plan.thumbnail_question_ml}")
 
@@ -2521,7 +2530,10 @@ def main() -> None:
     audit_final_video_before_upload(final_video_path, thumb_jpg, plan.title)
     upload_to_youtube(final_video_path, thumb_jpg, plan)
 
-    save_used_topic(topic_info["title"], topic_info.get("used_list") or load_used_topics())
+    recorded_topic = topic_info["title"]
+    if recorded_topic.startswith("Everyday Curiosity & Fact Check"):
+        recorded_topic = plan.title
+    save_used_topic(recorded_topic, used_list)
     print("[DONE] 6:00 PM build finished (YouTube Private + cached for 7 PM IG & 8 PM FB Reels).")
 
 
