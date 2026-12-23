@@ -637,16 +637,46 @@ def publish_photo_to_facebook(photo_jpg: Path, message: str) -> str:
         print(f"[WARN] Page token exchange skipped ({exc}); using META_ACCESS_TOKEN directly.")
 
     url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{fb_page_id}/photos"
-    with open(photo_jpg, "rb") as img_f:
-        resp = requests.post(
-            url,
-            data={"caption": message, "published": "true", "access_token": access_token},
-            files={"source": ("hook_post.jpg", img_f, "image/jpeg")},
-            timeout=60,
-        )
-    if not resp.ok:
-        print(f"[ERROR] Facebook Photo post HTTP {resp.status_code}: {resp.text}")
-        resp.raise_for_status()
+    retry_delays = (5, 12, 25)
+    max_attempts = len(retry_delays) + 1
+    resp = None
+    last_exc = None
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            with open(photo_jpg, "rb") as img_f:
+                resp = requests.post(
+                    url,
+                    data={"caption": message, "published": "true", "access_token": access_token},
+                    files={"source": ("hook_post.jpg", img_f, "image/jpeg")},
+                    timeout=60,
+                )
+            if resp.ok:
+                break
+
+            is_transient = resp.status_code in (429, 500, 502, 503, 504)
+            try:
+                err_obj = (resp.json() or {}).get("error", {})
+                if err_obj.get("is_transient") or err_obj.get("code") in (1, 2, 4, 17, 341):
+                    is_transient = True
+            except Exception:
+                pass
+
+            print(f"[ERROR] Facebook Photo post attempt {attempt}/{max_attempts} HTTP {resp.status_code}: {resp.text}")
+            if not is_transient or attempt == max_attempts:
+                resp.raise_for_status()
+        except requests.RequestException as exc:
+            last_exc = exc
+            print(f"[WARN] Facebook Photo post attempt {attempt}/{max_attempts} network error: {exc}")
+            if attempt == max_attempts:
+                raise
+
+        delay = retry_delays[attempt - 1]
+        print(f"[INFO] Transient Facebook API error; retrying in {delay}s...")
+        time.sleep(delay)
+
+    if resp is None:
+        raise last_exc or RuntimeError("Facebook photo upload failed without a response.")
     data = resp.json()
     post_id = data.get("post_id") or data.get("id", "")
     print(f"[SUCCESS] Published Facebook Illustrated Post! ID: {post_id}")
