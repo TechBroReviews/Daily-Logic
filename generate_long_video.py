@@ -92,6 +92,17 @@ CATEGORY_META = {
     },
 }
 
+CATEGORY_ORDER = ["myths_busted", "how_it_works", "why_designed"]
+
+OVERUSED_BANNED_TOPICS = [
+    "putting things inside a microwave oven",
+    "metal or aluminum foil in microwave oven",
+    "egg or grape in microwave oven",
+    "plastic containers in microwave oven",
+    "microwave heating water or food myths",
+]
+
+SHORTS_HISTORY_FILE = Path("used_topics.json")
 IST_TZ = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -353,6 +364,15 @@ def get_today_category() -> str:
     override = os.getenv("LONG_CATEGORY", "auto_by_day").strip().lower()
     if override in CATEGORY_META:
         return override
+    # Round-robin rotation based on last published video so delayed post-midnight runs
+    # never collapse back to 'myths_busted' on Mon/Wed/Fri.
+    history = load_history()
+    videos = history.get("videos", [])
+    if videos:
+        last_cat = str(videos[-1].get("category", "")).strip()
+        if last_cat in CATEGORY_ORDER:
+            next_idx = (CATEGORY_ORDER.index(last_cat) + 1) % len(CATEGORY_ORDER)
+            return CATEGORY_ORDER[next_idx]
     wd = datetime.now(IST_TZ).weekday()
     if wd == 1:
         return "myths_busted"
@@ -360,7 +380,7 @@ def get_today_category() -> str:
         return "how_it_works"
     if wd == 6:
         return "why_designed"
-    return "myths_busted"
+    return "how_it_works"
 
 
 def load_history() -> dict:
@@ -377,7 +397,7 @@ def load_history() -> dict:
 def save_history(topic: str, video_id: Optional[str], title: str, category: str, chapter_titles: Optional[List[str]] = None) -> None:
     data = load_history()
     topics = data.get("topics", [])
-    if topic not in topics:
+    if topic and "Everyday Science & Engineering Explained" not in topic and topic not in topics:
         topics.append(topic)
     data["topics"] = topics[-120:]
     if chapter_titles:
@@ -409,7 +429,27 @@ def generate_fact_checked_plan(category: str, topic_override: Optional[str] = No
         sys.exit("Error: GEMINI_API_KEY is not set.")
     client = genai.Client(api_key=GEMINI_API_KEY)
     history = load_history()
-    used_topics = history.get("topics", [])
+    used_topics = [
+        t for t in history.get("topics", [])
+        if "Everyday Science & Engineering Explained" not in str(t)
+    ]
+    used_chapters = history.get("chapters", [])[-100:]
+    used_video_titles = [str(v.get("title", "")).strip() for v in history.get("videos", [])[-20:] if v.get("title")]
+    shorts_used = []
+    if SHORTS_HISTORY_FILE.exists():
+        try:
+            s_data = json.loads(SHORTS_HISTORY_FILE.read_text(encoding="utf-8"))
+            if isinstance(s_data, list):
+                shorts_used = [str(x) for x in s_data if "Everyday Curiosity & Fact Check" not in str(x)][-25:]
+        except Exception:
+            pass
+    banned_block = (
+        f"OVERUSED/BANNED (DO NOT INCLUDE): {OVERUSED_BANNED_TOPICS}\n"
+        f"PREVIOUS LONG VIDEO TOPICS: {used_topics[-40:]}\n"
+        f"PREVIOUS LONG VIDEO TITLES: {used_video_titles}\n"
+        f"PREVIOUS CHAPTER SUBJECTS: {used_chapters}\n"
+        f"RECENT SHORTS TOPICS: {shorts_used}"
+    )
     cat_info = CATEGORY_META[category]
 
     models = [m for m in GEMINI_MODEL_CANDIDATES if m]
@@ -423,7 +463,7 @@ Focus: {cat_info['prompt_focus']}
 STRICT RULES:
 1. Pick ONE engaging, high-retention topic relatable to everyday life in Kerala/India (if trending in India recently, great, otherwise pick an evergreen curiosity topic).
 2. Simple, relatable space/moon/planet topics are allowed ONLY if explained in plain, everyday Malayalam that any ordinary person enjoys—avoid heavy astrophysics jargon. Never give medical or financial advice.
-3. NEVER repeat any of these previously covered topics: {used_topics[-40:]}
+3. STRICTLY NEVER repeat ANY of the topics, video titles, chapter items, or microwave/oven examples listed below:\n{banned_block}
 4. Use Google Search to verify every scientific fact, number, and mechanism so there are ZERO false claims.
 
 Return a concise English research brief with:
@@ -453,7 +493,22 @@ Return a concise English research brief with:
             break
 
     if not research_text:
-        research_text = f"TOPIC_TITLE: {topic_override or cat_info['label']} - Everyday Science & Engineering Explained"
+        # Fallback without google_search tool so we still get a UNIQUE, non-generic topic & chapters
+        for m in models:
+            try:
+                resp = client.models.generate_content(
+                    model=m,
+                    contents=research_prompt,
+                    config=types.GenerateContentConfig(temperature=0.8),
+                )
+                if resp.text:
+                    research_text = resp.text.strip()
+                    print(f"[INFO] Generated fresh unique research brief via non-search fallback ({m}).")
+                    break
+            except Exception as exc:
+                print(f"[WARN] Non-search research fallback failed on {m}: {exc}")
+    if not research_text:
+        research_text = f"TOPIC_TITLE: {topic_override or cat_info['label']} ({datetime.now(IST_TZ).strftime('%Y-%m-%d')})"
 
     topic_match = re.search(r"TOPIC_TITLE:\s*(.+)", research_text)
     topic_title = topic_match.group(1).strip() if topic_match else research_text.splitlines()[0][:80]
@@ -470,7 +525,8 @@ REQUIREMENTS:
 3. ONLY state verified facts from the research brief. Do NOT invent statistics, fake studies, or exaggerated claims.
 4. Keep explanations simple, conversational, and enjoyable for everyday Malayalam listeners (even for space topics, avoid complex jargon).
 5. For each of the 5 chapters, provide 3 short English stock-video search queries (e.g., "induction stove cooking", "ceiling fan spinning", "electric train station").
-6. End outro_narration_ml with: "ഇത്തരം കൗതുകകരവും ശാസ്ത്രീയവുമായ അറിവുകൾക്കായി ഡെയിലി ലോജിക് മലയാളം എന്ന നമ്മുടെ പേജും ചാനലും ഫോളോ ചെയ്യാനും സബ്സ്ക്രൈബ് ചെയ്യാനും മറക്കല്ലേ."
+6. STRICT ANTI-REPETITION: Pick 5 completely fresh chapters/examples NOT overlapping with ANY of these banned/previous items:\n{banned_block}
+7. End outro_narration_ml with: "ഇത്തരം കൗതുകകരവും ശാസ്ത്രീയവുമായ അറിവുകൾക്കായി ഡെയിലി ലോജിക് മലയാളം എന്ന നമ്മുടെ പേജും ചാനലും ഫോളോ ചെയ്യാനും സബ്സ്ക്രൈബ് ചെയ്യാനും മറക്കല്ലേ."
 """
     plan: Optional[LongVideoPlan] = None
     for attempt in range(3):
@@ -900,7 +956,7 @@ def fetch_topic_image_from_pixabay(query: str, out_jpg: Path) -> bool:
 def render_thumbnail_16x9(clip_path: Path, hook_ml: str, out_jpg: Path, font_path: str, thumb_query: str = "") -> None:
     """Creates a viral 1280x720 thumbnail with top dark gradient and 2-tier outlined Malayalam text."""
     subject_jpg = WORK_DIR / "thumb_subject.jpg"
-    got_topic_img = generate_gemini_topic_image(thumb_query, "16:9", subject_jpg) or fetch_topic_image_from_pixabay(thumb_query, subject_jpg)
+    got_topic_img = bool(thumb_query.strip()) and (generate_gemini_topic_image(thumb_query, "16:9", subject_jpg) or fetch_topic_image_from_pixabay(thumb_query, subject_jpg))
     if not got_topic_img:
         subprocess.run(
             ["ffmpeg", "-y", "-ss", "1.5", "-i", str(clip_path), "-vframes", "1", str(subject_jpg)],
@@ -1684,7 +1740,7 @@ def main() -> None:
         print("[SAFETY SWAP] Long video thumbnail flagged; rebuilding with guaranteed-safe studio background...")
         safe_grad = WORK_DIR / "safe_grad_16x9.mp4"
         subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=#0A142A:s=1920x1080:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(safe_grad)], check=True)
-        render_thumbnail_16x9(safe_grad, plan.thumbnail_hook_ml, thumb_jpg, font_path, "")
+        render_thumbnail_16x9(safe_grad, plan.thumbnail_hook_ml, thumb_jpg, find_malayalam_font(), "")
     audit_final_video_before_upload(video_path, thumb_jpg, plan.title)
 
     META_CACHE_FILE.write_text(
@@ -1699,7 +1755,7 @@ def main() -> None:
     video_id = upload_long_to_youtube(video_path, thumb_jpg, plan, chapters_text, category)
 
     print("[4/4] Saving topic & episode history...")
-    save_history(topic_title, video_id, plan.title, category)
+    save_history(topic_title, video_id, plan.title, category, chapter_titles=[c.chapter_title_ml for c in plan.chapters])
     print("[DONE] 7:30 PM long video build finished.")
 
 
