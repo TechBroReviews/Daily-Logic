@@ -30,7 +30,7 @@ from typing import List, Optional, Tuple
 import requests
 from google import genai
 from google.genai import types
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
@@ -165,7 +165,9 @@ def save_history(topic_en: str, history: List[str]) -> None:
 def generate_post_plan(api_key: str) -> TechBroFBPostPlan:
     client = genai.Client(api_key=api_key)
     now_ist = datetime.now(IST)
-    badge_ml, theme_desc = WEEKLY_THEMES[now_ist.weekday()]
+    raw_day = os.getenv("TECHBRO_THEME_DAY", "").strip()
+    wd = int(raw_day) if raw_day.isdigit() and 0 <= int(raw_day) <= 6 else now_ist.weekday()
+    badge_ml, theme_desc = WEEKLY_THEMES[wd]
     recent = load_history()[-30:]
 
     prompt = f"""You are writing a daily Facebook visual post for "Tech Bro Reviews" (Malayalam tech channel).
@@ -235,14 +237,77 @@ def verify_image_relevant_and_safe(img_path: Path, topic_en: str, image_prompt: 
                 return True
             except Exception:
                 continue
-    except Exception:
-        pass
-    return True
+    except Exception as exc:
+        print(f"[SAFETY FAIL-CLOSED] Audit unavailable for {img_path.name}: {exc}")
+    print(f"[SAFETY FAIL-CLOSED] Rejecting unverified image: {img_path.name}")
+    return False
 
 
 # ---------------------------------------------------------------------------
 # Multi-Source Image Acquisition
 # ---------------------------------------------------------------------------
+def _fetch_google_images_serpapi(plan: TechBroFBPostPlan, out_jpg: Path, api_key: str) -> bool:
+    """Fetches real Google Images via SerpAPI with safe=active and audits via Gemini Vision."""
+    serp_key = os.getenv("SERPAPI_KEY", "").strip()
+    if not serp_key:
+        print("[IMG] SERPAPI_KEY missing; falling back to AI / backup stock sources.")
+        return False
+
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"}
+    queries = plan.stock_search_queries or [plan.topic_title_en]
+    seen_urls = set()
+
+    for q in queries[:1]:  # Keep to 1 SerpAPI credit per daily post (~30/month)
+        try:
+            r = requests.get(
+                "https://serpapi.com/search.json",
+                params={
+                    "engine": "google_images",
+                    "q": f"{q} photo",
+                    "gl": "in",
+                    "hl": "en",
+                    "safe": "active",
+                    "api_key": serp_key,
+                },
+                timeout=25,
+                allow_redirects=False,
+            )
+            if r.status_code != 200:
+                print(f"[IMG] SerpAPI HTTP {r.status_code}; falling back.")
+                return False
+            data = r.json()
+            if data.get("error"):
+                print("[IMG] SerpAPI error; check key/quota. Falling back.")
+                return False
+            for item in (data.get("images_results") or [])[:12]:
+                if not isinstance(item, dict):
+                    continue
+                u = item.get("original")
+                if not isinstance(u, str) or not u.startswith("https://") or u in seen_urls:
+                    continue
+                seen_urls.add(u)
+                if any(b in u.lower() for b in ("logo", "icon", "avatar", ".svg", "watermark", "shutterstock", "gettyimages")):
+                    continue
+                try:
+                    ir = requests.get(u, headers=headers, timeout=15)
+                    if ir.ok and len(ir.content) > 20000:
+                        out_jpg.write_bytes(ir.content)
+                        with Image.open(out_jpg) as im:
+                            if im.width >= 500 and im.height >= 400:
+                                im.convert("RGB").save(out_jpg, "JPEG", quality=93)
+                                if verify_image_relevant_and_safe(out_jpg, plan.topic_title_en, plan.image_prompt_en, api_key, require_relevance=True):
+                                    print(f"[IMG] Verified SerpAPI Google Image for '{q}'")
+                                    return True
+                        out_jpg.unlink(missing_ok=True)
+                except Exception:
+                    out_jpg.unlink(missing_ok=True)
+                    continue
+        except Exception as exc:
+            print(f"[IMG] SerpAPI Google Images skipped: {exc}")
+            return False
+    return False
+
+
 def _fetch_ai_image(plan: TechBroFBPostPlan, out_jpg: Path, api_key: str) -> bool:
     client = genai.Client(api_key=api_key)
     full_prompt = (
@@ -422,46 +487,59 @@ def render_fb_post_card(plan: TechBroFBPostPlan, raw_bg: Path, out_jpg: Path) ->
     canvas = ImageEnhance.Color(canvas).enhance(1.18)
     canvas = ImageEnhance.Contrast(canvas).enhance(1.10)
 
-    # Top & bottom smooth dark gradient scrims (keeps center photo bright & clickable!)
+    # Strong top & bottom thumbnail-style gradient scrims (keeps center photo bright & clickable!)
     scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(scrim)
-    for y in range(0, 470):
-        alpha = int(235 * ((1.0 - y / 470) ** 0.72))
-        sd.line([(0, y), (W, y)], fill=(6, 11, 24, alpha))
-    for y in range(H - 180, H):
-        alpha = int(220 * ((y - (H - 180)) / 180))
-        sd.line([(0, y), (W, y)], fill=(6, 11, 24, alpha))
+    for y in range(0, 560):
+        alpha = int(248 * ((1.0 - y / 560) ** 0.65))
+        sd.line([(0, y), (W, y)], fill=(5, 10, 24, alpha))
+    for y in range(H - 220, H):
+        alpha = int(240 * ((y - (H - 220)) / 220))
+        sd.line([(0, y), (W, y)], fill=(5, 10, 24, alpha))
     canvas = Image.alpha_composite(canvas, scrim)
 
     draw = ImageDraw.Draw(canvas, "RGBA")
+    # Crisp thumbnail-style outer accent frame
+    draw.rounded_rectangle([14, 14, W - 14, H - 14], radius=28, outline=(0, 229, 255, 225), width=8)
+
     ml_path, lat_path = find_ml_font(), find_lat_font()
-    f_badge_ml = ImageFont.truetype(ml_path, 30)
-    f_badge_lat = ImageFont.truetype(lat_path, 30)
-    f_head_ml = ImageFont.truetype(ml_path, 54)
-    f_head_lat = ImageFont.truetype(lat_path, 54)
-    f_sub_ml = ImageFont.truetype(ml_path, 34)
-    f_sub_lat = ImageFont.truetype(lat_path, 34)
-    f_foot_ml = ImageFont.truetype(ml_path, 26)
-    f_foot_lat = ImageFont.truetype(lat_path, 26)
+    f_badge_ml = ImageFont.truetype(ml_path, 32)
+    f_badge_lat = ImageFont.truetype(lat_path, 32)
+    f_head_ml = ImageFont.truetype(ml_path, 62)
+    f_head_lat = ImageFont.truetype(lat_path, 62)
+    f_sub_ml = ImageFont.truetype(ml_path, 36)
+    f_sub_lat = ImageFont.truetype(lat_path, 36)
+    f_foot_ml = ImageFont.truetype(ml_path, 28)
+    f_foot_lat = ImageFont.truetype(lat_path, 28)
 
-    # Category pill
-    bw = int(_measure_mixed(draw, plan.category_badge_ml, f_badge_ml, f_badge_lat)) + 56
+    # High-visibility red/yellow category pill
+    bw = int(_measure_mixed(draw, plan.category_badge_ml, f_badge_ml, f_badge_lat)) + 64
     bx0 = (W - bw) // 2
-    draw.rounded_rectangle([bx0, 44, bx0 + bw, 102], radius=28, fill=(250, 204, 21, 245))
-    _draw_mixed_centered(draw, W // 2, 74, [plan.category_badge_ml], f_badge_ml, f_badge_lat, (10, 15, 30, 255), stroke_w=0)
+    draw.rounded_rectangle([bx0, 48, bx0 + bw, 112], radius=32, fill=(239, 68, 68, 250), outline=(255, 255, 255, 240), width=4)
+    _draw_mixed_centered(draw, W // 2, 81, [plan.category_badge_ml], f_badge_ml, f_badge_lat, (255, 255, 255, 255), stroke_w=0)
 
-    # Hook Headline
+    # Bold YouTube-thumbnail-style alternating yellow & white Hook Headline
     h_lines = _wrap_mixed(draw, plan.hook_headline_ml, f_head_ml, f_head_lat, W - 110)[:3]
-    _draw_mixed_centered(draw, W // 2, 165, h_lines, f_head_ml, f_head_lat, (255, 255, 255, 255), line_gap=16, stroke_w=5)
+    head_y = 186
+    for idx_ln, ln in enumerate(h_lines):
+        ln_color = (255, 235, 59, 255) if idx_ln == 0 else (255, 255, 255, 255)
+        _draw_mixed_centered(draw, W // 2, head_y + idx_ln * 80, [ln], f_head_ml, f_head_lat, ln_color, line_gap=16, stroke_w=6)
 
-    # Sub-tagline
+    # Curiosity sub-tagline inside sleek dark cyan-bordered pill
     if plan.sub_tagline_ml:
-        sub_y = 165 + len(h_lines) * (54 + 16) + 12
-        _draw_mixed_centered(draw, W // 2, sub_y, [plan.sub_tagline_ml], f_sub_ml, f_sub_lat, (125, 211, 252, 255), stroke_w=3)
+        sub_y = head_y + len(h_lines) * 80 + 20
+        sw = min(W - 100, int(_measure_mixed(draw, plan.sub_tagline_ml, f_sub_ml, f_sub_lat)) + 60)
+        sx0 = (W - sw) // 2
+        draw.rounded_rectangle([sx0, sub_y - 32, sx0 + sw, sub_y + 34], radius=24, fill=(10, 20, 42, 225), outline=(56, 189, 248, 235), width=3)
+        sub_lines = _wrap_mixed(draw, plan.sub_tagline_ml, f_sub_ml, f_sub_lat, W - 150)[:1]
+        _draw_mixed_centered(draw, W // 2, sub_y + 1, sub_lines, f_sub_ml, f_sub_lat, (186, 230, 253, 255), stroke_w=2)
 
-    # Clean bottom brand bar
-    foot_txt = "Tech Bro Reviews  •  വിശദാംശങ്ങൾ ക്യാപ്ഷനിൽ വായിക്കൂ"
-    _draw_mixed_centered(draw, W // 2, H - 58, [foot_txt], f_foot_ml, f_foot_lat, (226, 232, 240, 240), stroke_w=2)
+    # Bottom high-contrast CTA brand bar
+    foot_txt = "Tech Bro Reviews  •  മുഴുവൻ വിവരങ്ങൾ ക്യാപ്ഷനിൽ!"
+    fw = min(W - 80, int(_measure_mixed(draw, foot_txt, f_foot_ml, f_foot_lat)) + 64)
+    fx0 = (W - fw) // 2
+    draw.rounded_rectangle([fx0, H - 104, fx0 + fw, H - 40], radius=30, fill=(0, 180, 216, 242), outline=(255, 255, 255, 220), width=3)
+    _draw_mixed_centered(draw, W // 2, H - 72, [foot_txt], f_foot_ml, f_foot_lat, (255, 255, 255, 255), stroke_w=2)
 
     canvas.convert("RGB").save(out_jpg, "JPEG", quality=94)
     return out_jpg
@@ -470,6 +548,50 @@ def render_fb_post_card(plan: TechBroFBPostPlan, raw_bg: Path, out_jpg: Path) ->
 # ---------------------------------------------------------------------------
 # Facebook Photo Publisher (Auto-Resolves Page Access Token)
 # ---------------------------------------------------------------------------
+def render_fb_story_9x16(post_jpg: Path, story_jpg: Path) -> Path:
+    """Fits the 1080x1350 post card inside a 1080x1920 9:16 Story frame with a blurred backdrop."""
+    SW, SH = 1080, 1920
+    with Image.open(post_jpg) as im:
+        card = im.convert("RGB")
+        # Full-bleed darkened blurred background
+        bg_scale = max(SW / card.width, SH / card.height)
+        bg = card.resize((int(card.width * bg_scale), int(card.height * bg_scale)), Image.Resampling.LANCZOS)
+        left, top = (bg.width - SW) // 2, (bg.height - SH) // 2
+        bg = bg.crop((left, top, left + SW, top + SH)).filter(ImageFilter.GaussianBlur(radius=38))
+        bg = ImageEnhance.Brightness(bg).enhance(0.45)
+
+        # Center the full uncropped 4:5 card cleanly inside the 9:16 safe area
+        y_off = (SH - card.height) // 2
+        bg.paste(card, (0, y_off))
+        bg.save(story_jpg, "JPEG", quality=94)
+    return story_jpg
+
+
+def publish_fb_photo_story(story_path: Path, page_id: str, token: str) -> None:
+    """Publishes a Facebook Page Photo Story via 2-step Graph API (unpublished photo -> /photo_stories)."""
+    with open(story_path, "rb") as f:
+        up = requests.post(
+            f"https://graph.facebook.com/{GRAPH_API_VERSION}/{page_id}/photos",
+            data={"published": "false", "access_token": token},
+            files={"source": (story_path.name, f, "image/jpeg")},
+            timeout=60,
+        )
+    if not up.ok:
+        raise RuntimeError(f"FB Story photo upload failed HTTP {up.status_code}: {up.text}")
+    photo_id = up.json().get("id")
+    if not photo_id:
+        raise RuntimeError(f"FB Story photo upload missing id: {up.text}")
+
+    pub = requests.post(
+        f"https://graph.facebook.com/{GRAPH_API_VERSION}/{page_id}/photo_stories",
+        data={"photo_id": photo_id, "access_token": token},
+        timeout=60,
+    )
+    if not pub.ok:
+        raise RuntimeError(f"FB Story publish failed HTTP {pub.status_code}: {pub.text}")
+    print(f"[SUCCESS] Published Tech Bro Reviews FB Page Story: {pub.json()}")
+
+
 def publish_fb_photo(image_path: Path, caption: str) -> None:
     raw_token = (os.getenv("TECHBRO_META_ACCESS_TOKEN") or os.getenv("META_ACCESS_TOKEN") or "").strip()
     page_id = (os.getenv("TECHBRO_FB_PAGE_ID") or os.getenv("FB_PAGE_ID") or "").strip()
@@ -499,6 +621,15 @@ def publish_fb_photo(image_path: Path, caption: str) -> None:
         raise RuntimeError(f"FB Photo upload failed HTTP {r.status_code}: {r.text}")
     print(f"[SUCCESS] Published Tech Bro Reviews FB Photo Post: {r.json()}")
 
+    # Also auto-share as a 9:16 Facebook Page Story (safe fallback: never fails the main Feed post)
+    if os.getenv("PUBLISH_FB_STORY", "true").strip().lower() != "false":
+        try:
+            story_jpg = image_path.parent / "techbro_fb_story.jpg"
+            render_fb_story_9x16(image_path, story_jpg)
+            publish_fb_photo_story(story_jpg, page_id, token)
+        except Exception as exc:
+            print(f"[WARN] FB Page Story skipped (Feed post already live): {exc}")
+
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -510,7 +641,7 @@ def main() -> None:
     print(f"[PLAN] {plan.topic_title_en} | {plan.category_badge_ml} | theme={plan.visual_theme}")
 
     raw_bg = OUT_DIR / "raw_bg.jpg"
-    got_img = _fetch_ai_image(plan, raw_bg, api_key) or _fetch_relevant_stock_photo(plan, raw_bg, api_key)
+    got_img = _fetch_google_images_serpapi(plan, raw_bg, api_key) or _fetch_ai_image(plan, raw_bg, api_key) or _fetch_relevant_stock_photo(plan, raw_bg, api_key)
     if not got_img:
         print("[IMG] Falling back to crisp 2D editorial tech illustration...")
         _render_editorial_2d_tech_bg(plan.visual_theme, raw_bg)
