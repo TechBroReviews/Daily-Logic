@@ -2,7 +2,8 @@
   "topics": [
     "Everyday Myths Busted - Everyday Science & Engineering Explained",
     "Why Is It Designed Like That? - Everyday Science & Engineering Explained",
-    "How It Actually Works - Everyday Science & Engineering Explained"
+    "How It Actually Works - Everyday Science & Engineering Explained",
+    "** How Modern Smartphone Fast Charging (33W to 120W) Actually Works Without Damaging the Battery"
   ],
   "videos": [
     {
@@ -81,6 +82,20 @@
       "category": "myths_busted",
       "url": "https://www.youtube.com/watch?v=av62Ff_EGPI",
       "published_ist": "2026-12-30 02:55 IST"
+    },
+    {
+      "id": "nf6juM8uc-w",
+      "title": "ഫോൺ ഫാസ്റ്റ് ചാർജിങ് ബാറ്ററി നശിപ്പിക്കുമോ? സത്യാവസ്ഥ ഇതാണ്! ⚡",
+      "category": "how_it_works",
+      "url": "https://www.youtube.com/watch?v=nf6juM8uc-w",
+      "published_ist": "2027-01-01 02:43 IST"
     }
+  ],
+  "chapters": [
+    "ഫോണും ചാർജറും തമ്മിലുള്ള രഹസ്യ സംഭാഷണം",
+    "ഡ്യുവൽ സെൽ ബാറ്ററി രഹസ്യം",
+    "ചൂട് കുറയ്ക്കുന്ന ചാർജ് പമ്പ് ടെക്നോളജി",
+    "എന്തുകൊണ്ട് 80 ശതമാനത്തിന് ശേഷം ചാർജിങ് പതുക്കെയാകുന്നു?",
+    "ചാർജർ ചെറുതാക്കിയ ഗാലിയം നൈട്രൈഡ് വിപ്ലവം"
   ]
 }
