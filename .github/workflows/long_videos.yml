@@ -35,11 +35,17 @@ jobs:
   build-long-video-730pm:
     if: github.event.schedule == '53 13 * * 0,2,4' || github.event.inputs.action_mode == 'full_730pm_build'
     runs-on: ubuntu-latest
+    concurrency:
+      group: long-video-history
+      cancel-in-progress: false
     timeout-minutes: 60
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -66,9 +72,25 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_PRIVACY_STATUS: "private"
           TTS_VOICE: "ml-IN-MidhunNeural"
+          LONG_RESERVE_GIT: "1"
           LONG_CATEGORY: ${{ github.event.inputs.category_override || 'auto_by_day' }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python generate_long_video.py
+
+      - name: Commit updated long video history
+        run: |
+          if [ -f used_long_topics.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add used_long_topics.json
+            if ! git diff --staged --quiet; then
+              git commit -m "chore: record published long video topic [skip ci]"
+              git pull --rebase origin "$GITHUB_REF_NAME"
+              git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+            fi
+          fi
 
       - name: Cache rendered long video for 8:30 PM IST Facebook publish (1-day retention)
         if: hashFiles('build_long/long_video.mp4') != ''
@@ -81,27 +103,20 @@ jobs:
             build_long/long_meta.json
           retention-days: 1
 
-      - name: Commit updated long video history
-        run: |
-          if [ -f used_long_topics.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add used_long_topics.json
-            if ! git diff --staged --quiet; then
-              git commit -m "chore: record published long video topic [skip ci]"
-              git pull --rebase -X ours origin main || true
-              git push
-            fi
-          fi
-
   publish-facebook-long-830pm:
     if: github.event.schedule == '03 15 * * 0,2,4' || github.event.inputs.action_mode == 'publish_fb_now'
     runs-on: ubuntu-latest
+    concurrency:
+      group: long-video-history
+      cancel-in-progress: false
     timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
 
       - name: Download latest cached long video
         env:
@@ -127,7 +142,22 @@ jobs:
 
       - name: Publish Long Video to Facebook Page at 8:30 PM IST
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
         run: |
           python generate_long_video.py --publish-fb-only
+
+      - name: Commit updated long video history
+        run: |
+          if [ -f used_long_topics.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add used_long_topics.json
+            if ! git diff --staged --quiet; then
+              git commit -m "chore: record Facebook video [skip ci]"
+              git pull --rebase origin "$GITHUB_REF_NAME"
+              git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+            fi
+          fi
+
