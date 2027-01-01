@@ -141,6 +141,8 @@ def verify_image_family_safe(img_path: Path, topic_hint: str = "") -> bool:
             "(3) completely irrelevant adult/glamour/fashion-model imagery unrelated to the topic. "
             'Reply ONLY with JSON: {"safe": true/false, "reason": "brief reason"}.'
         )
+        if topic_hint.startswith("STOCK: "):
+            prompt += " Also reject unrelated footage. The main subject or action must visually match the stock query."
         for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"):
             try:
                 resp = client.models.generate_content(
@@ -155,7 +157,7 @@ def verify_image_family_safe(img_path: Path, topic_hint: str = "") -> bool:
                     ),
                 )
                 data = json.loads((resp.text or "{}").strip())
-                is_safe = bool(data.get("safe", False))
+                is_safe = data.get("safe") is True
                 if not is_safe:
                     print(f"[SAFETY REJECTED] {img_path.name}: {data.get('reason', 'unsafe visual')}")
                 return is_safe
@@ -193,6 +195,7 @@ def verify_video_clip_safe(mp4_path: Path, topic_hint: str = "") -> bool:
                 return False
         except Exception:
             kf.unlink(missing_ok=True)
+            return False
     return True
 
 
@@ -337,7 +340,7 @@ class ChapterPlan(BaseModel):
         description="Best matching 2D animation type from: 'wheel_brake', 'sound_waves', 'battery_heat', 'pressure_flow', 'gear_mechanism', 'light_optics', 'heart_pulse', 'comparison_bars'."
     )
     search_queries: List[str] = Field(
-        description="3 literal English visual search queries (2-3 words each, NO abbreviations like ABS/LED/AC) for 16:9 stock clips."
+        description="8 different narration-ordered literal English visual search queries (2-3 words each, NO abbreviations like ABS/LED/AC) for 16:9 stock clips."
     )
 
 
@@ -602,7 +605,7 @@ REQUIREMENTS:
 2. Write in natural, warm, conversational Kerala Malayalam (like a knowledgeable friend explaining clearly—not stiff textbook prose).
 3. ONLY state verified facts from the research brief. Do NOT invent statistics, fake studies, or exaggerated claims.
 4. Keep explanations simple, conversational, and enjoyable for everyday Malayalam listeners (even for space topics, avoid complex jargon).
-5. For each of the 5 chapters, provide 3 short English stock-video search queries (e.g., "induction stove cooking", "ceiling fan spinning", "electric train station").
+5. For each of the 5 chapters, provide exactly 8 distinct short English stock-video search queries in narration order, one per successive eighth of the story. Use concrete objects and actions (e.g., "induction stove cooking", "ceiling fan spinning", "electric train station").
 6. STRICT ANTI-REPETITION: Pick 5 completely fresh chapters/examples NOT overlapping with ANY of these banned/previous items:\n{banned_block}
 7. End outro_narration_ml with: "ഇത്തരം കൗതുകകരവും ശാസ്ത്രീയവുമായ അറിവുകൾക്കായി ഡെയിലി ലോജിക് മലയാളം എന്ന നമ്മുടെ പേജും ചാനലും ഫോളോ ചെയ്യാനും സബ്സ്ക്രൈബ് ചെയ്യാനും മറക്കല്ലേ."
 """
@@ -778,7 +781,7 @@ def synthesize_whoosh_wav(out_wav: Path, duration_sec: float = 0.45, sample_rate
         wf.writeframes(bytes(buf))
 
 
-def render_2d_animation_16x9(scene_type: str, title_ml: str, duration_sec: float, out_mp4: Path, font_path: str) -> None:
+def render_2d_animation_16x9(scene_type: str, title_ml: str, duration_sec: float, out_mp4: Path, font_path: str, fact: str = "") -> None:
     """Renders a 1920x1080 30fps 2D vector animation clip in the upper/center stage (y=60..760), cleanly above the callout box."""
     fps = 30
     total_frames = max(60, int(round(duration_sec * fps)))
@@ -813,7 +816,15 @@ def render_2d_animation_16x9(scene_type: str, title_ml: str, duration_sec: float
             tw = measure_mixed_width(d, title_lines[0], ml_f, lat_f)
             draw_mixed_text_at(d, 960 - tw / 2, 112, title_lines[0], ml_f, lat_f, (250, 204, 21), anchor_y="m")
 
-            if scene_type == "wheel_brake":
+            if fact and progress > 0.60:
+                phase = min(1.0, (progress - 0.60) * 6)
+                offset = int(95 * (1-phase)**3)
+                d.rounded_rectangle((255,230+offset,1665,625+offset),26,fill=(22,43,72))
+                d.rectangle((255,260+offset,265,595+offset),fill=(0,229,255))
+                d.text((350,275+offset), "KEY FACT", font=lat_f, fill=(0,229,255))
+                for line_no, line in enumerate(wrap_mixed_text_px(d, fact, ml_f, lat_f, 1220)[:4]):
+                    draw_mixed_text_at(d,350,385+offset+line_no*59,line,ml_f,lat_f,(242,247,255),anchor_y="m")
+            elif scene_type == "wheel_brake":
                 d.line([(260, 660), (1660, 660)], fill=(0, 229, 255), width=6)
                 r_out, r_rim, r_disc = 195, 130, 88
                 d.ellipse([cx - r_out, cy - r_out, cx + r_out, cy + r_out], fill=(24, 30, 44), outline=(148, 163, 184), width=10)
@@ -1176,132 +1187,109 @@ def tts_to_mp3(text: str, out_mp3: Path, out_srt: Optional[Path] = None) -> floa
     return float(probe)
 
 
-def search_web_topic_photo_16x9(query: str, out_jpg: Path) -> bool:
-    if not query.strip():
-        return False
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    try:
-        r = requests.get(
-            f"https://www.bing.com/images/search?q={urllib.parse.quote_plus(query)}&qft=+filterui:imagesize-large&adlt=strict&form=HDRSC2",
-            headers=headers,
-            timeout=15,
-        )
-        if r.ok:
-            for img_url in re.findall(r'murl(?:&quot;|")\s*:\s*(?:&quot;|")(https?://[^"&]+)', r.text)[:10]:
-                if any(b in img_url.lower() for b in ("logo", "favicon", "icon", ".svg")) or has_unsafe_keywords(img_url):
+PEXELS_KEY = os.getenv("PEXELS_API_KEY", "").strip()
+_used_assets = set()
+_credits = set()
+_pexels_paused = False
+
+
+def stock_results(provider, kind, query):
+    global _pexels_paused
+    video = kind == "video"
+    if provider == "Pexels":
+        if not PEXELS_KEY or _pexels_paused:
+            return
+        url = "https://api.pexels.com/v1/" + ("videos/search" if video else "search")
+        r = requests.get(url, headers={"Authorization": PEXELS_KEY},
+                         params={"query": query, "orientation": "landscape", "per_page": 8},
+                         timeout=12)
+        if r.status_code in (401, 403, 429):
+            _pexels_paused = True
+            print("[Pexels] Paused for this run, HTTP", r.status_code)
+            return
+        r.raise_for_status()
+        for hit in r.json().get("videos" if video else "photos", []):
+            if video:
+                files = [f for f in hit.get("video_files", [])
+                         if f.get("file_type") == "video/mp4" and f.get("link")
+                         and 1280 <= (f.get("width") or 0) <= 1920
+                         and 720 <= (f.get("height") or 0) < f["width"]]
+                if not files or not 5 <= hit.get("duration", 0) <= 90:
                     continue
-                try:
-                    ir = requests.get(img_url, headers=headers, timeout=15)
-                    if ir.ok and len(ir.content) > 18000:
-                        out_jpg.write_bytes(ir.content)
-                        with Image.open(out_jpg) as im:
-                            if im.width >= 450 and im.height >= 250:
-                                im.convert("RGB").save(out_jpg, quality=92)
-                                if verify_image_family_safe(out_jpg, query):
-                                    return True
-                                out_jpg.unlink(missing_ok=True)
-                except Exception:
-                    continue
-    except Exception:
-        pass
-    return False
-
-
-def render_dynamic_topic_16x9(img_path: Path, out_mp4: Path, duration_sec: float = 6.0, style_idx: int = 0) -> None:
-    """Renders 1920x1080 30fps dynamic fly-in + zoom + swipe-out animation for topic photos."""
-    fps = 30
-    total_frames = max(60, int(round(duration_sec * fps)))
-    W, H = 1920, 1080
-    cx, cy = 960, 520
-    bg = Image.new("RGB", (W, H), (10, 17, 36))
-    bg_d = ImageDraw.Draw(bg)
-    for gx in range(0, W, 120):
-        bg_d.line([(gx, 0), (gx, H)], fill=(18, 32, 62), width=2)
-    for gy in range(0, H, 120):
-        bg_d.line([(0, gy), (W, gy)], fill=(18, 32, 62), width=2)
-
-    prod = ImageEnhance.Color(Image.open(img_path).convert("RGB")).enhance(1.18)
-    base_scale = min(920 / prod.width, 520 / prod.height)
-    bw, bh = max(240, int(prod.width * base_scale)), max(200, int(prod.height * base_scale))
-    prod_base = prod.resize((bw, bh), Image.Resampling.LANCZOS)
-    accent = (0, 229, 255) if style_idx % 2 == 0 else (250, 204, 21)
-    mode = style_idx % 4
-
-    cmd = [
-        "ffmpeg", "-y", "-f", "rawvideo", "-vcodec", "rawvideo",
-        "-s", f"{W}x{H}", "-pix_fmt", "rgb24", "-r", str(fps), "-i", "-",
-        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", str(out_mp4),
-    ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    assert proc.stdin is not None
-    try:
-        for f in range(total_frames):
-            p = f / max(1, total_frames - 1)
-            t = f / fps
-            frame = bg.copy()
-            d = ImageDraw.Draw(frame)
-            ring_r = 260 + int(16 * math.sin(t * 3.5))
-            d.ellipse([cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r], outline=accent, width=3)
-
-            dx, dy, scale_f = 0, 0, 1.0
-            if p < 0.16:
-                ep = 1.0 - (1.0 - p / 0.16) ** 3
-                dx = int((1.0 - ep) * (1200 if mode % 2 == 0 else -1200))
-                scale_f = 0.85 + 0.15 * ep
-            elif p > 0.85:
-                sp = ((p - 0.85) / 0.15) ** 2
-                dx = int((-1300 if mode % 2 == 0 else 1300) * sp)
+                link = max(files, key=lambda f: f["width"])["link"]
+                author = hit.get("user", {}).get("name", "")
             else:
-                mid_p = (p - 0.16) / 0.69
-                scale_f = 1.0 + 0.10 * mid_p
-                dy = int(12 * math.sin(t * 3.0))
+                link = hit.get("src", {}).get("large2x")
+                author = hit.get("photographer", "")
+            if link and not has_unsafe_keywords(hit.get("alt") or ""):
+                yield hit["id"], link, author
+    elif PIXABAY_API_KEY:
+        r = requests.get("https://pixabay.com/api/" + ("videos/" if video else ""),
+                         params={"key": PIXABAY_API_KEY, "q": query, "per_page": 8,
+                                 "safesearch": "true", **({} if video else {"orientation":"horizontal"})},
+                         timeout=12)
+        r.raise_for_status()
+        for hit in r.json().get("hits", []):
+            if has_unsafe_keywords(hit.get("tags", "")):
+                continue
+            if video:
+                options = hit.get("videos", {})
+                link = next((f["url"] for size in ("medium", "large", "small")
+                             if (f := options.get(size)) and f.get("url")
+                             and f["width"] > f["height"] >= 720), None)
+            else:
+                link = hit.get("largeImageURL")
+            if link:
+                yield hit["id"], link, ""
 
-            nw, nh = max(140, int(bw * scale_f)), max(120, int(bh * scale_f))
-            p_res = prod_base.resize((nw, nh), Image.Resampling.BILINEAR)
-            px, py = cx + dx - nw // 2, cy + dy - nh // 2
-            d.rounded_rectangle([px - 14, py - 14, px + nw + 14, py + nh + 14], radius=24, fill=(18, 30, 58), outline=accent, width=4)
-            frame.paste(p_res, (px, py))
-            proc.stdin.write(frame.tobytes())
-    finally:
-        proc.stdin.close()
-        if proc.wait() != 0:
-            raise RuntimeError("16:9 dynamic topic animation failed")
+
+def photo_motion(photo, output, reverse):
+    zoom = "1.10-0.10*on/299" if reverse else "1+0.10*on/299"
+    vf = ("scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,"
+          f"zoompan=z='{zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':"
+          "d=300:s=1920x1080:fps=30,setsar=1")
+    subprocess.run(["ffmpeg","-loglevel","error","-y","-i",str(photo),"-vf",vf,
+                    "-an","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
+                    str(output)], check=True, timeout=90)
 
 
-def fetch_landscape_clip(query: str, out_mp4: Path) -> bool:
-    if PIXABAY_API_KEY:
-        try:
-            r = requests.get(
-                "https://pixabay.com/api/videos/",
-                params={"key": PIXABAY_API_KEY, "q": query, "per_page": 6, "safesearch": "true"},
-                timeout=20,
-            )
-            hits = r.json().get("hits", [])
-            q_words = [w.lower() for w in re.findall(r"[a-zA-Z]{3,}", query)]
-            for h in hits:
-                tags_lower = h.get("tags", "").lower()
-                if has_unsafe_keywords(tags_lower):
-                    continue
-                if q_words and tags_lower and not any(w in tags_lower for w in q_words):
-                    continue
-                vids = h.get("videos", {})
-                url = (vids.get("large") or vids.get("medium") or {}).get("url")
-                if url:
-                    vid_data = requests.get(url, timeout=60).content
-                    out_mp4.write_bytes(vid_data)
-                    if verify_video_clip_safe(out_mp4, query):
-                        return True
-                    out_mp4.unlink(missing_ok=True)
-        except Exception as exc:
-            print(f"[WARN] Pixabay video lookup failed for '{query}': {exc}")
-
-    photo_tmp = out_mp4.with_suffix(".jpg")
-    if search_web_topic_photo_16x9(query, photo_tmp) or fetch_topic_image_from_pixabay(query, photo_tmp):
-        try:
-            render_dynamic_topic_16x9(photo_tmp, out_mp4, duration_sec=6.0, style_idx=abs(hash(query)) % 4)
-            return True
-        except Exception as exc:
-            print(f"[WARN] Dynamic photo fallback failed for '{query}': {exc}")
+def fetch_landscape_clip(query: str, out_mp4: Path, prefer_photo=False) -> bool:
+    out_mp4.unlink(missing_ok=True)
+    if not query.strip() or has_unsafe_keywords(query):
+        return False
+    photo = out_mp4.with_suffix(".jpg")
+    for kind in (("photo","video") if prefer_photo else ("video","photo")):
+        for provider in ("Pexels","Pixabay"):
+            try:
+                for asset, link, author in stock_results(provider, kind, query):
+                    identity = (provider, kind, asset)
+                    if identity in _used_assets or not link.startswith("https://"):
+                        continue
+                    _used_assets.add(identity)
+                    target = photo if kind == "photo" else out_mp4
+                    with requests.get(link, stream=True, timeout=25) as response:
+                        response.raise_for_status()
+                        with target.open("wb") as dest:
+                            for block in response.iter_content(262144):
+                                if dest.tell() + len(block) > 65000000:
+                                    raise ValueError("Large stock file")
+                                dest.write(block)
+                    hint = "STOCK: " + query
+                    if kind == "photo":
+                        if not verify_image_family_safe(photo, hint):
+                            break
+                        photo_motion(photo, out_mp4, len(_used_assets) % 2)
+                    elif not verify_video_clip_safe(out_mp4, hint):
+                        break
+                    if provider == "Pexels":
+                        _credits.add(re.sub(r"[<>\r\n]", "", author or "Pexels")[:60])
+                    print(f"[Visual] {provider} {kind} {asset}: {query}")
+                    return True
+            except Exception as error:
+                print("[Visual]", provider, kind, type(error).__name__)
+            finally:
+                photo.unlink(missing_ok=True)
+            out_mp4.unlink(missing_ok=True)
     return False
 
 
@@ -1370,10 +1358,12 @@ def build_long_video(plan: LongVideoPlan) -> tuple[Path, Path, str]:
         intro_montage_clips.append(norm_f)
     if intro_montage_clips:
         print(f"      [GOOGLE FLOW] Added {len(intro_montage_clips)} custom 16:9 AI clip(s) to Long Video Intro!")
+    leads = {}
     for c_idx, ch in enumerate(plan.chapters, start=1):
         lead_mp4 = WORK_DIR / f"ch_{c_idx}_clip_0.mp4"
-        for q in ch.search_queries:
+        for q in ch.search_queries[:2]:
             if fetch_landscape_clip(q, lead_mp4):
+                leads[c_idx] = q
                 intro_montage_clips.append(lead_mp4)
                 break
     if not intro_montage_clips:
@@ -1394,7 +1384,7 @@ def build_long_video(plan: LongVideoPlan) -> tuple[Path, Path, str]:
             [
                 "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(m_clip),
                 "-t", f"{per_intro_dur:.2f}",
-                "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30",
+                "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,fps=30",
                 "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23", str(it_path),
             ],
             check=True,
@@ -1470,20 +1460,23 @@ def build_long_video(plan: LongVideoPlan) -> tuple[Path, Path, str]:
 
         ch_clips = []
         lead_clip = WORK_DIR / f"ch_{idx}_clip_0.mp4"
-        if lead_clip.exists():
+        if idx in leads and lead_clip.exists():
             ch_clips.append(lead_clip)
-        for q_i, q in enumerate(ch.search_queries[1:2], start=1):
+        queries = list(dict.fromkeys(ch.search_queries[:8]))
+        for q_i, q in enumerate(queries, 1):
+            if q == leads.get(idx):
+                continue
             c_path = WORK_DIR / f"ch_{idx}_clip_{q_i}.mp4"
-            if fetch_landscape_clip(q, c_path):
+            if fetch_landscape_clip(q, c_path, prefer_photo=q_i in (3, 7)):
                 ch_clips.append(c_path)
-        if not ch_clips:
-            ch_clips = [first_clip_for_thumb]
 
         anim_mp4 = WORK_DIR / f"ch_{idx}_anim.mp4"
-        anim_dur = min(6.0, max(4.0, ch_dur * 0.25))
-        render_2d_animation_16x9(ch.animation_scene, ch.chapter_title_ml, anim_dur, anim_mp4, font_path)
+        anim_dur = min(15.0, ch_dur * 0.23)
+        render_2d_animation_16x9(ch.animation_scene, ch.chapter_title_ml, anim_dur, anim_mp4, font_path, ch.key_fact_ml)
 
-        stock_total = max(4.0, ch_dur - anim_dur)
+        if not ch_clips:
+            ch_clips = [anim_mp4]
+        stock_total = ch_dur - anim_dur
         per_clip_dur = stock_total / len(ch_clips)
         trimmed_clips = []
         for c_i, c_path in enumerate(ch_clips):
@@ -1492,14 +1485,14 @@ def build_long_video(plan: LongVideoPlan) -> tuple[Path, Path, str]:
                 [
                     "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(c_path),
                     "-t", f"{per_clip_dur:.2f}",
-                    "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30",
+                    "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,fps=30",
                     "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
                     str(tr_path),
                 ],
                 check=True,
             )
             trimmed_clips.append(tr_path)
-            if c_i == 0:
+            if c_i == len(ch_clips) // 2:
                 trimmed_clips.append(anim_mp4)
 
         concat_txt = WORK_DIR / f"ch_{idx}_concat.txt"
@@ -1532,7 +1525,7 @@ def build_long_video(plan: LongVideoPlan) -> tuple[Path, Path, str]:
     subprocess.run(
         [
             "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(first_clip_for_thumb), "-i", str(outro_mp3),
-            "-t", f"{outro_dur:.2f}", "-map", "0:v:0", "-map", "1:a:0", "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30",
+            "-t", f"{outro_dur:.2f}", "-map", "0:v:0", "-map", "1:a:0", "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,fps=30",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
             "-c:a", "aac", "-ac", "2", "-ar", "44100", "-b:a", "192k", "-shortest", str(outro_seg),
         ],
@@ -1827,6 +1820,9 @@ def main() -> None:
         render_thumbnail_16x9(safe_grad, plan.thumbnail_hook_ml, thumb_jpg, find_malayalam_font(), "")
     audit_final_video_before_upload(video_path, thumb_jpg, plan.title)
 
+    if _credits:
+        plan.description = ("Visuals via Pexels https://www.pexels.com/ — " +
+                            ", ".join(sorted(_credits)) + "\n\n" + plan.description)
     META_CACHE_FILE.write_text(
         json.dumps(
             {"build_date": get_today_ist_str(), "title": plan.title, "description": f"{chapters_text}\n\n{plan.description}"},
