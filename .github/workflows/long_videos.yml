@@ -16,6 +16,7 @@ on:
         options:
           - "full_730pm_build"
           - "publish_fb_now"
+          - "test_pexels_only"
       category_override:
         description: "Video series type"
         required: false
@@ -32,6 +33,29 @@ permissions:
   actions: read
 
 jobs:
+  check-pexels:
+    if: github.event.inputs.action_mode == 'test_pexels_only'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Test Pexels without publishing
+        env:
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, json, urllib.request
+          key = os.environ["PEXELS_API_KEY"].strip()
+          if not key:
+              raise SystemExit("Missing PEXELS_API_KEY")
+          for endpoint, field in [("search", "photos"), ("videos/search", "videos")]:
+              req = urllib.request.Request("https://api.pexels.com/v1/" + endpoint + "?query=ocean&per_page=1",
+                                           headers={"Authorization": key})
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  if not json.load(response).get(field):
+                      raise SystemExit("No results for " + field)
+              print("Pexels " + field + " OK")
+          PYTHON
+
   build-long-video-730pm:
     if: github.event.schedule == '53 13 * * 0,2,4' || github.event.inputs.action_mode == 'full_730pm_build'
     runs-on: ubuntu-latest
@@ -66,6 +90,7 @@ jobs:
       - name: Build 8-10 min video & upload to YouTube (Private -> 8:30 PM IST)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
